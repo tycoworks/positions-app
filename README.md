@@ -1,4 +1,3 @@
-
 # positions-app
 
 A live positions and trades UI, for testing real-time infrastructure for trading apps in the [tycoworks](https://www.tycoworks.com) posts.
