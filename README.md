@@ -4,7 +4,7 @@ A live positions and trades UI, for testing real-time infrastructure for trading
 
 [Materialize](https://materialize.com/) computes positions and P&L, and [tycostream](https://github.com/tycoworks/tycostream) streams them to the browser as GraphQL subscriptions over server-sent events.
 
-https://github.com/user-attachments/assets/b56982b1-af99-4904-9cab-7b4fb788d765
+https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
