@@ -17,10 +17,10 @@ const client = new ApolloClient({
   cache: new InMemoryCache(),
 });
 
-// Subscribes to a source, calling onUpdates with each message's updates. An error arrives in a result
-// too, and is logged. The cache stays out of it, since the grids hold the rows and nothing reads it.
-export function subscribe(source, query, onUpdates) {
-  return client.subscribe({ query, fetchPolicy: 'no-cache' }).subscribe(({ data, error }) => {
+// Subscribes to a source with the query's variables, calling onUpdates with each message's updates. An
+// error arrives in a result too, and is logged. The cache stays out of it, since the grids hold the rows and nothing reads it.
+export function subscribe(source, query, variables, onUpdates) {
+  return client.subscribe({ query, variables, fetchPolicy: 'no-cache' }).subscribe(({ data, error }) => {
     if (error) console.error('Subscription error:', error);
     const updates = data?.[source];
     if (updates) onUpdates(updates);
