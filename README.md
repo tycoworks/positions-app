@@ -33,7 +33,7 @@ npm test
 
 - [`v1`](https://github.com/tycoworks/positions-app/tree/v1), for [Can a Streaming Database Power Trading Apps?](https://www.tycoworks.com/p/can-a-streaming-database-power-a): streams through Kafka and Zilla
 - [`v2`](https://github.com/tycoworks/positions-app/tree/v2), for [Can You Build a View Server with Materialize and GraphQL?](https://www.tycoworks.com/p/tycostream-turn-materialize-views): streams through tycostream
-- [`v3`](https://github.com/tycoworks/positions-app/tree/v3), for Can Durable Execution Platforms Power Trading Workflows?: books trades through Restate
+- [`v3`](https://github.com/tycoworks/positions-app/tree/v3), for [Can Durable Execution Platforms Power Trading Workflows?](https://www.tycoworks.com/p/durable-execution-trading-workflows): books trades through Restate
 
 ## Tested with
 
