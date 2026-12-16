@@ -1,14 +1,14 @@
--- The tables the views read, with some fake data. In the post, instruments and trades lived in
--- Postgres on Neon and were replicated into Materialize.
+-- The record: the tables the views read, in Postgres, with some fake data. Materialize reads every
+-- change to them through the publication at the foot of the file.
 
 CREATE TABLE instruments (
-  id integer NOT NULL,
+  id integer PRIMARY KEY,
   symbol text NOT NULL,
   name text
 );
 
 CREATE TABLE trades (
-  id text NOT NULL,           -- for a trade booked from the page, its request's id
+  id text PRIMARY KEY,        -- for a trade booked from the page, its request's id
   instrument_id integer,
   quantity integer NOT NULL,  -- positive for a buy, negative for a sell
   price numeric NOT NULL,
@@ -18,13 +18,13 @@ CREATE TABLE trades (
 
 -- The rules that limit trading in each instrument.
 CREATE TABLE limit_rules (
-  instrument_id integer NOT NULL,
+  instrument_id integer PRIMARY KEY,
   position_limit numeric NOT NULL,         -- the most its market value may be, long or short
   approval_over numeric NOT NULL,          -- a trade worth more than this needs a second person's approval
   approval_wait_seconds integer NOT NULL   -- how long such a trade waits for an answer before it expires
 );
 
--- The price feed. In the post it was Alpaca's trade prints, brought in through Estuary; here the
+-- The price feed. In post 1 it was Alpaca's trade prints, brought in through Estuary; here the
 -- simulator (data.sh) fills it.
 CREATE TABLE market_data (
   symbol text NOT NULL,
@@ -50,3 +50,10 @@ INSERT INTO trades VALUES
   ('5', 2, 150, 174.75, '2025-06-02 17:09:58', 'Booked'),
   ('6', 3, -800, 462.20, '2025-06-02 14:52:21', 'Booked'),
   ('7', 3, 300, 458.40, '2025-06-02 18:37:05', 'Booked');
+
+-- Materialize reads these tables' changes from this publication. It needs each change's whole row.
+ALTER TABLE instruments REPLICA IDENTITY FULL;
+ALTER TABLE trades REPLICA IDENTITY FULL;
+ALTER TABLE limit_rules REPLICA IDENTITY FULL;
+ALTER TABLE market_data REPLICA IDENTITY FULL;
+CREATE PUBLICATION record FOR TABLE instruments, trades, limit_rules, market_data;

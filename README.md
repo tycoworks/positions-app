@@ -2,6 +2,7 @@
 
 A live positions and trades UI, for testing real-time infrastructure for trading apps in the [tycoworks](https://www.tycoworks.com) posts.
 
+- [Postgres](https://www.postgresql.org/) holds the trades.
 - [Materialize](https://materialize.com/) computes positions, P&L, and limits.
 - [tycostream](https://github.com/tycoworks/tycostream) streams them to the browser as GraphQL subscriptions over server-sent events.
 - [Restate](https://restate.dev/) checks limits and books trades from the page as durable workflows.
@@ -37,6 +38,7 @@ npm test
 
 ## Tested with
 
+- Postgres 17
 - Materialize v26.49
 - tycostream v0.6.1
 - Restate v1.8.1

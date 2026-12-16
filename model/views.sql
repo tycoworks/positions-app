@@ -1,6 +1,19 @@
+-- Materialize reads the tables from Postgres (tables.sql) through logical replication, as a table
+-- of the same name for each. data.sh passes Postgres's address.
+CREATE SECRET record_password AS :'record_password';
+CREATE CONNECTION postgres TO POSTGRES (
+  HOST :'record_host',
+  PORT :record_port,
+  USER :'record_user',
+  PASSWORD SECRET record_password,
+  DATABASE :'record_name',
+  SSL MODE 'disable'
+);
+CREATE SOURCE record FROM POSTGRES CONNECTION postgres (PUBLICATION 'record') FOR ALL TABLES;
+
 -- Post 1's positions logic: the latest price per symbol, then positions and P&L per instrument.
--- Reads instruments and trades (tables.sql) and market_data, the price feed: symbol, price and
--- timestamp (epoch milliseconds).
+-- Reads instruments and trades, and market_data, the price feed: symbol, price and timestamp (epoch
+-- milliseconds).
 
 CREATE MATERIALIZED VIEW latest_market_data AS
   SELECT DISTINCT ON (symbol) symbol, price, timestamp
