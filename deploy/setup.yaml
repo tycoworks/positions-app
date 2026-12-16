@@ -1,0 +1,43 @@
+# Allows real-time recency, creates the tables in Postgres, then the source and views in Materialize,
+# and exits (data.sh setup). It skips what's there already, so up.sh runs it each time.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: setup
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: setup
+          image: materialize/materialized:v26.49.0
+          command: ["/data.sh", "setup"]
+          envFrom:
+            - configMapRef:
+                name: connections
+          env:
+            - name: RECORD_USER
+              valueFrom:
+                secretKeyRef:
+                  name: record
+                  key: username
+            - name: RECORD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: record
+                  key: password
+          volumeMounts:
+            - name: model
+              mountPath: /model
+            - name: data-sh
+              mountPath: /data.sh
+              subPath: data.sh
+      volumes:
+        - name: model
+          configMap:
+            name: model
+        - name: data-sh
+          configMap:
+            name: data-sh
+            defaultMode: 0555

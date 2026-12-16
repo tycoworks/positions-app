@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 
 CLUSTER=positions-app
 CLOUD_PROVIDER_IMAGE=registry.k8s.io/cloud-provider-kind/cloud-controller-manager:v0.12.0
-WAIT=120s
+CNPG_CHART=0.30.0   # CloudNativePG 1.31.0
+WAIT=300s   # the first run pulls each image
 
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
 
@@ -34,6 +35,35 @@ if [ -z "$(docker ps -q --filter 'name=^cloud-provider-kind$')" ]; then
     -v /var/run/docker.sock:/var/run/docker.sock "$CLOUD_PROVIDER_IMAGE" --enable-lb-port-mapping >/dev/null
 fi
 until k get gatewayclass cloud-provider-kind >/dev/null 2>&1; do sleep 1; done
+
+# The operators, from their Helm charts. CloudNativePG runs Postgres.
+helm --kube-context "kind-$CLUSTER" upgrade --install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts \
+  --version "$CNPG_CHART" --namespace cnpg-system --create-namespace --wait --timeout "$WAIT" >/dev/null
+
+# Where Materialize and Postgres are, for every part that connects to them. Postgres's login is made
+# once, here, with a random password, so none is written in the repo.
+k apply -f connections.yaml
+if ! k get secret record >/dev/null 2>&1; then
+  k create secret generic record --type=kubernetes.io/basic-auth \
+    --from-literal=username=app --from-literal=password="$(openssl rand -hex 16)"
+fi
+
+# The files setup and the simulator run, from the repo
+k create configmap model --from-file=../model/tables.sql --from-file=../model/views.sql --dry-run=client -o yaml | k apply -f -
+k create configmap data-sh --from-file=../data.sh --dry-run=client -o yaml | k apply -f -
+
+k apply -f postgres.yaml -f materialized.yaml
+k wait --for=condition=Ready clusters.postgresql.cnpg.io/postgres --timeout="$WAIT"
+k wait --for=jsonpath='{.status.applied}'=true databaseroles.postgresql.cnpg.io/app --timeout="$WAIT"
+k rollout status statefulset/materialized --timeout="$WAIT"
+
+# A Job can't be changed once it's made, so setup is made again each time, and skips what's done
+k delete job setup --ignore-not-found >/dev/null
+k apply -f setup.yaml
+k wait --for=condition=complete job/setup --timeout="$WAIT" || { k logs job/setup >&2; exit 1; }
+
+k apply -f simulator.yaml
+k rollout status deployment/simulator --timeout="$WAIT"
 
 k apply -f gateway.yaml -f stand-in.yaml
 k wait --for=condition=Programmed gateway/positions-app --timeout="$WAIT"

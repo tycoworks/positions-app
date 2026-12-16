@@ -1,0 +1,59 @@
+# Materialize, as its Emulator: one container that runs all of it, keeping its catalog, its own
+# metadata store, and its data under /mzdata. That's on a volume, so a pod that's started again keeps
+# the source and views. Materialize's docs say the Emulator is for testing and evaluation, not
+# production, and its operator needs a license key.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: materialized
+spec:
+  serviceName: materialized
+  selector:
+    matchLabels:
+      app: materialized
+  template:
+    metadata:
+      labels:
+        app: materialized
+    spec:
+      containers:
+        - name: materialized
+          image: materialize/materialized:v26.49.0
+          ports:
+            - name: sql
+              containerPort: 6875
+            - name: system
+              containerPort: 6877
+            - name: console
+              containerPort: 6874
+          readinessProbe:
+            exec:
+              command: ["psql", "-h", "localhost", "-p", "6875", "-U", "materialize", "materialize", "-c", "SELECT 1"]
+            periodSeconds: 2
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /mzdata
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: materialized
+spec:
+  selector:
+    app: materialized
+  ports:
+    - name: sql
+      port: 6875
+    - name: system
+      port: 6877
+    - name: console
+      port: 6874

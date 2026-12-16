@@ -1,0 +1,31 @@
+# Holds the record, run by the CloudNativePG operator. Materialize reads every change to its tables
+# through logical replication, which the operator turns on by default. One instance, with its data on
+# a volume, which the operator starts again where it was. Its app user logs in with the Secret
+# called record, which up.sh makes, and apps reach it at the postgres-rw Service.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-202612140810-system-trixie
+  storage:
+    size: 1Gi
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+      secret:
+        name: record
+---
+# Materialize logs in as the app user, so the user needs the replication attribute to read changes.
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: app
+spec:
+  cluster:
+    name: postgres
+  name: app
+  login: true
+  replication: true
