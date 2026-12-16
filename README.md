@@ -6,6 +6,7 @@ A live positions and trades UI, for testing real-time infrastructure for trading
 - [Materialize](https://materialize.com/) computes positions, P&L, and limits.
 - [tycostream](https://github.com/tycoworks/tycostream) streams them to the browser as GraphQL subscriptions over server-sent events.
 - [Restate](https://restate.dev/) checks limits and books trades from the page as durable workflows.
+- [Hive Gateway](https://the-guild.dev/graphql/hive/docs/gateway) puts tycostream and Restate behind one GraphQL endpoint.
 
 https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
@@ -18,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. tycostream's GraphQL explorer is at http://localhost:4000/graphql, and Restate's UI is at http://localhost:9070.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Restate's UI is at http://localhost:9070.
 
 ## Tests
 
@@ -42,4 +43,5 @@ npm test
 - Materialize v26.49
 - tycostream v0.6.1
 - Restate v1.8.1
+- Hive Gateway v2.15.8
 - Floci v2.4.0

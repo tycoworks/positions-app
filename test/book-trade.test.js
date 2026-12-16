@@ -13,11 +13,22 @@ import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 
+const GATEWAY = 'http://localhost:4000/graphql';
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
-const INSERT_TRADE = 'trades_mutations/insert_trades_one';
-const UPDATE_TRADE = 'trades_mutations/update_trades_by_pk';
 const NO_INSTRUMENT = 999_999; // an id no instrument has
+
+// The trades table's mutations, as the page sends them through the gateway
+const INSERT_TRADE = `
+  mutation InsertTrade($object: trades_insert_input!) {
+    insert_trades_one(input: { object: $object })
+  }
+`;
+const UPDATE_TRADE = `
+  mutation UpdateTrade($id: String!, $status: trade_status!) {
+    update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
+  }
+`;
 // The limits each instrument has in model/tables.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
@@ -111,9 +122,9 @@ test("a request that can't be a trade is turned away, and nothing is written", a
   await until(async () => (await state(id)) === 'Invalid', 15);
   assert.deepEqual(await statuses(id), []);
 
-  // A quantity that isn't a whole number is turned away at the door, by the mutation's own schema
-  const status = await statusOf(INSERT_TRADE, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 } });
-  assert.equal(status, 400);
+  // A quantity that isn't a whole number is turned away at the gateway, by the mutation's types
+  const errors = await graphql(INSERT_TRADE, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 } });
+  assert.equal(errors.length, 1, 'the gateway took a quantity that is not a whole number');
 });
 
 test('a trade that would pass the limit is rejected', async () => {
@@ -153,7 +164,7 @@ test('a large trade is pending until approved, and counts towards the limit mean
   await becomes(other, 'Rejected');
 
   // A status that no answer sets is turned away, by the machine, which has no event for it
-  assert.ok((await statusOf(UPDATE_TRADE, { pk_columns: { id }, _set: { status: 'Expired' } })) >= 400, 'a client set a status no answer sets');
+  assert.equal((await graphql(UPDATE_TRADE, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
   await becomes(id, 'Pending');
 
   await answer(id, 'Booked');
@@ -327,25 +338,26 @@ async function request(symbol, quantity, id = randomUUID()) {
   return id;
 }
 
-// Inserts a trade, through the trades table's mutation
+// Inserts a trade, through the gateway
 async function insert(id, instrument_id, quantity) {
-  await call(INSERT_TRADE, { object: { id, instrument_id, quantity } });
+  assert.deepEqual(await graphql(INSERT_TRADE, { object: { id, instrument_id, quantity } }), []);
 }
 
-// Answers a trade that is waiting for approval, by setting its status: Booked or Rejected
+// Answers a trade that is waiting for approval, through the gateway, by setting its status: Booked or
+// Rejected
 async function answer(id, status) {
-  await call(UPDATE_TRADE, { pk_columns: { id }, _set: { status } });
+  assert.deepEqual(await graphql(UPDATE_TRADE, { id, status }), []);
 }
 
-// Calls one of the function's handlers through Restate, and gives the HTTP status of its reply
-async function statusOf(handler, body) {
-  const response = await fetch(`${RESTATE}/restate/call/${handler}`, {
+// Sends a GraphQL operation to the gateway, and gives its errors' messages
+async function graphql(query, variables) {
+  const response = await fetch(GATEWAY, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ query, variables }),
   });
-  await response.text();
-  return response.status;
+  const { errors = [] } = await response.json();
+  return errors.map((error) => error.message);
 }
 
 // The state of a trade's machine, as Restate holds it

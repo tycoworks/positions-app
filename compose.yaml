@@ -72,8 +72,8 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Serves the views in model/schema.yaml as GraphQL: subscriptions over SSE for the page, and queries for
-  # the function. It starts after setup.
+  # Serves the views in model/schema.yaml as GraphQL, to the gateway: queries, and subscriptions over
+  # SSE. It starts after setup.
   tycostream:
     image: ghcr.io/tycoworks/tycostream:v0.6.1
     environment:
@@ -84,10 +84,45 @@ services:
       LOG_LEVEL: info
     volumes:
       - ./model/schema.yaml:/app/schema.yaml:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/graphql', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({query: '{ __typename }'})}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # Builds the gateway's one GraphQL schema, then exits: tycostream's queries and subscriptions for every
+  # read, and each table's mutations, from the OpenAPI documents Restate serves for them, for every write
+  # (gateway/mesh.config.ts). It reads both from the running services.
+  schema:
+    build: ./gateway
+    command: ["-o", "out/supergraph.graphql"]
+    environment:
+      TYCOSTREAM_URL: http://tycostream:4000/graphql
+      RESTATE_ADMIN_URL: http://restate:9070
+      RESTATE_INGRESS_URL: http://restate:8080
+    volumes:
+      - ./gateway/mesh.config.ts:/compose/mesh.config.ts:ro
+      - schema:/compose/out
+    depends_on:
+      tycostream:
+        condition: service_healthy
+      floci:
+        condition: service_started   # it deploys the function, and the schema step waits for Restate to have it
+
+  # Hive Gateway. Serves the schema as one GraphQL endpoint for the page, on 4000: reads go to
+  # tycostream, and writes to Restate.
+  gateway:
+    image: ghcr.io/graphql-hive/gateway:2.15.8
+    command: ["supergraph", "out/supergraph.graphql"]
+    volumes:
+      - schema:/gateway/out:ro
     ports:
       - "4000:4000"
     depends_on:
-      setup:
+      schema:
         condition: service_completed_successfully
 
   # Keeps each trade's progress and state, and calls the function for each piece of work. Calls come
@@ -142,3 +177,4 @@ services:
 
 volumes:
   function_packages:
+  schema:
