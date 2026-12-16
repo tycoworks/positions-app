@@ -1,6 +1,6 @@
 # positions-app
 
-A live positions and trades UI, for testing real-time infrastructure for trading apps in the [tycoworks](https://www.tycoworks.com) posts.
+A live positions and trades UI, for testing real-time infrastructure for trading apps in the [tycoworks](https://blog.tycoworks.com) posts.
 
 - [Postgres](https://www.postgresql.org/) holds the trades.
 - [Materialize](https://materialize.com/) computes positions, P&L, and limits.
