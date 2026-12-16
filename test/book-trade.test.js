@@ -24,16 +24,21 @@ const APPROVAL_OVER = 100_000;
 const BUNDLES = 'backend/dist';
 const BUNDLE = 'index.js';
 const DEPLOY = '/etc/floci/init/ready.d/deploy.sh';
-const INSERT_STARTS = '  await db.insert(tradesTable).select(';
-const INSERT_ENDS = '  );\n}\nasync function updateTrade(';
+const INSERT_STARTS = '  await record.insert(tradesTable).values(';
+const INSERT_ENDS = '}).onConflictDoNothing();\n';
 const READ_STARTS = 'async function readLimitCheck(id) {\n';
 const UPDATE_STARTS = 'async function updateTrade(id, status) {\n';
 const HOLD_SECONDS = 10;
+const CHECK_SECONDS = 4; // what one check may take, as each of its two reads waits about a second for Materialize
 const DEPLOY_SECONDS = 15; // what deploying the changed function may take, before its hold starts to count
 const TEST_APPROVAL_WAIT = 15; // seconds: long enough to answer a trade after restarting Restate
 
 const root = new URL('..', import.meta.url).pathname;
-const database = new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize' });
+// The tests read and change the trades and limit rules in the record, in Postgres, and read the views
+// in Materialize, as compose.yaml names them. They read the views as the function does, with real-time
+// recency, so each read waits for every change to the record before it.
+const database = new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' });
+const record = new pg.Pool({ host: 'localhost', port: 5432, user: 'postgres', password: 'postgres', database: 'postgres' });
 const requests = []; // every request the tests make
 let approvalWait; // seconds, as the tests set it
 let approvalWaits; // each instrument's approval wait before the tests, to put back
@@ -41,8 +46,8 @@ let deployed; // the function Restate sends its work to, as an AWS name
 let large; // GOOG shares worth just enough to need approval
 
 before(async () => {
-  ({ rows: approvalWaits } = await database.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
-  await database.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
+  ({ rows: approvalWaits } = await record.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
+  await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
   approvalWait = TEST_APPROVAL_WAIT;
   const { deployment_id: id } = await admin('services/trades');
   deployed = (await admin('deployments')).deployments.find((deployment) => deployment.id === id).arn;
@@ -55,9 +60,18 @@ before(async () => {
 
 after(async () => {
   for (const { instrument_id, approval_wait_seconds } of approvalWaits ?? []) {
-    await database.query('UPDATE limit_rules SET approval_wait_seconds = $1 WHERE instrument_id = $2', [approval_wait_seconds, instrument_id]);
+    await record.query('UPDATE limit_rules SET approval_wait_seconds = $1 WHERE instrument_id = $2', [approval_wait_seconds, instrument_id]);
   }
   await database.end();
+  await record.end();
+});
+
+test('a change to the record is in the next read of the views', async () => {
+  for (const wait of [TEST_APPROVAL_WAIT + 1, TEST_APPROVAL_WAIT]) {
+    await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [wait]);
+    const rows = await sql(database, 'SELECT DISTINCT approval_wait_seconds AS wait FROM limits');
+    assert.deepEqual(rows.map((row) => row.wait), [wait], 'Materialize answered before it had the change, so real-time recency is off');
+  }
 });
 
 test('a small trade is booked once, and the position moves by its quantity', async () => {
@@ -72,6 +86,17 @@ test('the same request sent twice books one trade', async () => {
   await request('GOOG', -10, id);
   await becomes(id, 'Booked');
   assert.equal((await position('GOOG')).net, net - 10);
+});
+
+test('a request under an id used before is turned away, and the next request is booked', async () => {
+  const { net } = await position('GOOG');
+  const id = await request('GOOG', 10);
+  await becomes(id, 'Booked');
+  await call(`trades/${id}/create`, { symbol: 'GOOG', quantity: 10 }); // with no idempotency key, the machine starts again
+  await until(async () => (await state(id)) === 'Invalid', 15, 'the request under a used id was not turned away');
+  assert.deepEqual(await statuses(id), ['Booked']);
+  await becomes(await request('GOOG', -10), 'Booked'); // not held up by it
+  assert.equal((await position('GOOG')).net, net);
 });
 
 test("a request that can't be a trade is turned away, and nothing is written", async () => {
@@ -105,9 +130,9 @@ test('trades sent at once book only the ones that fit', async () => {
   const quantity = side * shares(room / (fit + 0.5), price);
   const ids = await Promise.all(Array.from({ length: fit + 2 }, () => request('MSFT', quantity)));
 
-  const counts = () => sql('SELECT status, count(*)::int AS trades FROM trades WHERE id = ANY($1::text[]) GROUP BY status', [ids]);
+  const counts = () => sql(record, 'SELECT status, count(*)::int AS trades FROM trades WHERE id = ANY($1::text[]) GROUP BY status', [ids]);
   // A request has a row from the start of its check, as Requested, so wait until all are decided
-  await until(async () => (await counts()).reduce((sum, row) => sum + (row.status === 'Requested' ? 0 : row.trades), 0) === ids.length, 15);
+  await until(async () => (await counts()).reduce((sum, row) => sum + (row.status === 'Requested' ? 0 : row.trades), 0) === ids.length, ids.length * CHECK_SECONDS);
   assert.deepEqual(Object.fromEntries((await counts()).map((row) => [row.status, row.trades])), { Booked: fit, Rejected: 2 });
 
   for (let i = 0; i < fit; i++) await becomes(await request('MSFT', -quantity), 'Booked'); // put it back
@@ -183,7 +208,7 @@ test("with the function killed straight after a request's INSERT commits, the st
   // A function that stops for good after an INSERT that wrote a row, and not after one that found it there
   const stopped = [
     [INSERT_STARTS, INSERT_STARTS.replace('await', 'const written = await')],
-    [INSERT_ENDS, INSERT_ENDS.replace('}', '  if (written.rowCount) await new Promise(() => {});\n}')],
+    [INSERT_ENDS, `${INSERT_ENDS}  if (written.rowCount) await new Promise(() => {});\n`],
   ];
   await withChanged(stopped, async () => {
     const id = await request('GOOG', 10);
@@ -284,7 +309,7 @@ for (const { name, hold, quantity, stop } of [
 }
 
 test('every request left exactly one trade, and none is still requested or pending', async () => {
-  const trades = await sql('SELECT id, count(*)::int AS rows, max(status) AS status FROM trades WHERE id = ANY($1::text[]) GROUP BY id', [requests]);
+  const trades = await sql(record, 'SELECT id, count(*)::int AS rows, max(status) AS status FROM trades WHERE id = ANY($1::text[]) GROUP BY id', [requests]);
   assert.equal(trades.length, requests.length, 'a request left no trade');
   assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || trade.status === 'Pending' || trade.status === 'Requested'), []);
 });
@@ -326,7 +351,7 @@ async function becomes(id, status, seconds = 15) {
 
 // The time on a trade's row, as text, which is when it was made until it is booked
 async function requestedAt(id) {
-  const [row] = await sql('SELECT executed_at::text AS time FROM trades WHERE id = $1', [id]);
+  const [row] = await sql(record, 'SELECT executed_at::text AS time FROM trades WHERE id = $1', [id]);
   return row.time;
 }
 
@@ -337,11 +362,11 @@ async function written(id, seconds = 15) {
 
 // The status of each row a trade has. A trade written once has one.
 async function statuses(id) {
-  return (await sql('SELECT status FROM trades WHERE id = $1', [id])).map((row) => row.status);
+  return (await sql(record, 'SELECT status FROM trades WHERE id = $1', [id])).map((row) => row.status);
 }
 
 async function position(symbol) {
-  const [row] = await sql('SELECT net_position, market_value, latest_price FROM positions WHERE symbol = $1', [symbol]);
+  const [row] = await sql(database, 'SELECT net_position, market_value, latest_price FROM positions WHERE symbol = $1', [symbol]);
   return { net: Number(row.net_position), value: Number(row.market_value), price: Number(row.latest_price) };
 }
 
@@ -384,8 +409,8 @@ async function unfinished(id) {
   return rows.map((row) => `${row.target.split('/')[0]} ${row.target.split('/').pop()} ${row.status}`).join();
 }
 
-async function sql(text, values) {
-  return (await database.query(text, values)).rows;
+async function sql(pool, text, values) {
+  return (await pool.query(text, values)).rows;
 }
 
 // Deploys a copy of the function's bundle with these changes, as a function of its own that takes

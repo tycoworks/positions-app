@@ -8,7 +8,31 @@ x-database: &database
   DATABASE_PASSWORD: materialize
   DATABASE_NAME: materialize
 
+# Where the record is: the tables, in Postgres. Everything that writes them takes these.
+x-record: &record
+  RECORD_HOST: postgres
+  RECORD_PORT: 5432
+  RECORD_USER: postgres
+  RECORD_PASSWORD: postgres
+  RECORD_NAME: postgres
+
 services:
+  # Holds the record. Materialize reads every change to its tables through logical replication.
+  postgres:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_USER: postgres       # as in x-record
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]   # over TCP, which opens once first-start setup is done
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
   materialized:
     image: materialize/materialized:v26.49.0
     ports:
@@ -20,15 +44,19 @@ services:
       timeout: 5s
       retries: 60
 
-  # Creates the tables and views once Materialize is up, then exits (data.sh setup).
+  # Allows real-time recency, creates the tables in Postgres, then the source and views in Materialize,
+  # and exits (data.sh setup).
   setup:
     image: materialize/materialized:v26.49.0
     entrypoint: ["/data.sh", "setup"]
-    environment: *database
+    environment:
+      <<: [*database, *record]
     volumes:
       - ./model:/model:ro
       - ./data.sh:/data.sh:ro
     depends_on:
+      postgres:
+        condition: service_healthy
       materialized:
         condition: service_healthy
 
@@ -36,7 +64,8 @@ services:
   simulator:
     image: materialize/materialized:v26.49.0
     entrypoint: ["/data.sh", "prices"]
-    environment: *database
+    environment:
+      <<: [*database, *record]
     volumes:
       - ./data.sh:/data.sh:ro
     depends_on:
@@ -95,7 +124,11 @@ services:
     image: floci/floci:2.4.0-compat
     user: root   # to open Docker's socket
     environment:
-      <<: *database
+      <<: [*database, *record]
+      # The function reads the views with real-time recency: each read waits until Materialize has every
+      # change Postgres had when it was sent, so a read straight after a write sees it. It takes about a
+      # second. data.sh setup lets Materialize do it.
+      DATABASE_OPTIONS: -c real_time_recency=true
       TYCOSTREAM_URL: http://tycostream:4000/graphql
       FLOCI_HOSTNAME: floci
       FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: positions-app_default   # so the function reaches the others

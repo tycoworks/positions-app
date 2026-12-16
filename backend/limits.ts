@@ -6,7 +6,7 @@ import * as restate from "@restatedev/restate-sdk/lambda";
 import { eq } from "drizzle-orm";
 import { boolean, integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
 import { TradeStatus } from "../model/enums.ts";
-import { db } from "./database.ts";
+import { views } from "./database.ts";
 import { insertTrade, updateTrade } from "./trades.ts";
 
 // What the gate says of a trade: its outcome, and how long it may wait for approval, in seconds
@@ -20,9 +20,12 @@ export const limits = restate.object({
     // cancelled, it rejects the trade before the next check runs.
     check: async (ctx: restate.ObjectContext, trade: { id: string; quantity: number }): Promise<Checked> => {
       try {
-        await ctx.run("write the request", () => insertTrade(trade.id, ctx.key, trade.quantity));
+        const written = await ctx.run("write the request", () => insertTrade(trade.id, ctx.key, trade.quantity));
+        if (!written) throw new restate.TerminalError(`${ctx.key} can't be traded`);
+        // An id used before has a row that the view's checks leave out, so it's turned away here
+        if (written !== TradeStatus.Requested) throw new restate.TerminalError(`trade ${trade.id} is already ${written}`);
         const view = await ctx.run("read the limits", () => readLimitCheck(trade.id));
-        if (!view) throw new restate.TerminalError(`${ctx.key} can't be traded`);
+        if (!view) throw new restate.TerminalError(`limit_checks has no row for trade ${trade.id}`);
 
         const status = !view.fits ? TradeStatus.Rejected : view.needsApproval ? TradeStatus.Pending : TradeStatus.Booked;
         await ctx.run("write the outcome", () => updateTrade(trade.id, status));
@@ -45,8 +48,9 @@ const limitChecks = pgMaterializedView("limit_checks", {
   approvalWaitSeconds: integer("approval_wait_seconds").notNull(),
 }).existing();
 
-// Reads a trade's check. Nothing comes back for a symbol the limits view lacks.
+// Reads a trade's check. The read waits for the view to have every write to the record before it, so
+// it has the trade's request, and the outcome of the check before.
 async function readLimitCheck(id: string) {
-  const [row] = await db.select().from(limitChecks).where(eq(limitChecks.id, id));
+  const [row] = await views.select().from(limitChecks).where(eq(limitChecks.id, id));
   return row;
 }

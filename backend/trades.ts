@@ -3,12 +3,12 @@
 // trade under the request's id, and keeps its snapshot. The symbol's limits write the row as Requested
 // and then the outcome, and each later move writes its status, through Drizzle, at the foot of the file.
 import { createMachineObject, fromHandler, fromPromise } from "@restatedev/xstate";
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { integer, numeric, pgEnum, pgMaterializedView, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { setup, types } from "xstate";
 import { z } from "zod";
 import { Answer, TradeStatus } from "../model/enums.ts";
-import { db } from "./database.ts";
+import { record, views } from "./database.ts";
 import { type Checked, limits } from "./limits.ts";
 
 // The state a trade has no status for: when its check fails, as for a symbol with no price
@@ -95,11 +95,12 @@ const machine = setup({
 
 export const trades = createMachineObject("trades", machine, { journalRetention: { days: 30 } });
 
-// The trades table, and the limits view that gives a symbol its id and latest price, as model/tables.sql
-// and model/views.sql define them. In a firm, these writes would go to whatever owns its trades.
+// The trades table, in the record, and the limits view that gives a symbol its id and latest price, as
+// model/tables.sql and model/views.sql define them. In a firm, these writes would go to whatever owns
+// its trades.
 const tradeStatus = pgEnum("trade_status", TradeStatus);
 const tradesTable = pgTable("trades", {
-  id: text("id").notNull(),
+  id: text("id").primaryKey(),
   instrumentId: integer("instrument_id"),
   quantity: integer("quantity").notNull(),
   price: numeric("price", { mode: "number" }).notNull(),
@@ -112,35 +113,35 @@ const limitsView = pgMaterializedView("limits", {
   latestPrice: numeric("latest_price", { mode: "number" }).notNull(),
 }).existing();
 
-// Writes a trade as a new row, Requested, at the symbol's latest price. A symbol the limits view
-// doesn't have writes nothing. A trade that is already written is left as it is, so this is safe to
-// repeat.
-export async function insertTrade(id: string, symbol: string, quantity: number): Promise<void> {
-  await db.insert(tradesTable).select(
-    db
-      .select({
-        id: sql<string>`${id}::text`.as("id"),
-        instrumentId: limitsView.instrumentId,
-        quantity: sql<number>`${quantity}::integer`.as("quantity"),
-        price: limitsView.latestPrice,
-        executedAt: sql<Date>`now()::timestamp`.as("executed_at"),
-        status: sql<TradeStatus>`${TradeStatus.Requested}::text`.as("status"),
-      })
-      .from(limitsView)
-      .where(
-        and(
-          eq(limitsView.symbol, symbol),
-          notExists(db.select({ id: tradesTable.id }).from(tradesTable).where(eq(tradesTable.id, id))),
-        ),
-      ),
-  );
+// Writes a trade as a new row, Requested, at the symbol's latest price, and gives the status its row
+// has. A symbol the limits view doesn't have writes nothing, and gives none. A trade that is already
+// written is left as it is, so this is safe to repeat.
+export async function insertTrade(id: string, symbol: string, quantity: number): Promise<TradeStatus | undefined> {
+  const [instrument] = await views
+    .select({ id: limitsView.instrumentId, price: limitsView.latestPrice })
+    .from(limitsView)
+    .where(eq(limitsView.symbol, symbol));
+  if (!instrument) return undefined;
+  await record
+    .insert(tradesTable)
+    .values({
+      id,
+      instrumentId: instrument.id,
+      quantity,
+      price: instrument.price,
+      executedAt: sql`now()::timestamp`,
+      status: TradeStatus.Requested,
+    })
+    .onConflictDoNothing();
+  const [row] = await record.select({ status: tradesTable.status }).from(tradesTable).where(eq(tradesTable.id, id));
+  return row.status;
 }
 
 // Moves a request, or a pending trade, to its next status. A trade that is neither is left as it is,
 // so this is safe to repeat. Only booking moves its time, since that is when it executes: a rejected
 // or expired request keeps the time it was made.
 export async function updateTrade(id: string, status: TradeStatus): Promise<void> {
-  await db
+  await record
     .update(tradesTable)
     .set(status === TradeStatus.Booked ? { status, executedAt: sql`now()::timestamp` } : { status })
     .where(and(eq(tradesTable.id, id), inArray(tradesTable.status, [TradeStatus.Requested, TradeStatus.Pending])));
