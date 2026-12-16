@@ -10,6 +10,9 @@ export { gql } from '@apollo/client/core';
 
 const GRAPHQL_URL = import.meta.env.VITE_GRAPHQL_URL ?? 'http://localhost:4000/graphql';
 
+// How long the page waits to subscribe again after a connection ends
+const RETRY_SECONDS = 2;
+
 // The operations an update carries, tycostream's row_operation
 export const Operation = Object.freeze({ Insert: 'INSERT', Update: 'UPDATE', Delete: 'DELETE' });
 
@@ -18,13 +21,37 @@ const client = new ApolloClient({
   cache: new InMemoryCache(),
 });
 
-// Subscribes to a source with the query's variables, calling onUpdates with each message's updates. An
-// error arrives in a result too, and is logged. The cache stays out of it, since the grids hold the rows and nothing reads it.
+// Subscribes to a source with the query's variables. It calls onUpdates with each message's updates,
+// and whether they're the snapshot a connection starts with. When the connection ends or fails, it
+// subscribes again after RETRY_SECONDS, and the new connection starts with a new snapshot. An error is
+// logged. The cache stays out of it, since the grids hold the rows and nothing reads it.
 export function subscribe(source, query, variables, onUpdates) {
-  return client.subscribe({ query, variables, fetchPolicy: 'no-cache' }).subscribe(({ data, error }) => {
-    if (error) console.error('Subscription error:', error);
-    const updates = data?.[source];
-    if (updates) onUpdates(updates);
+  let snapshot = true;
+  let ended = false;
+  let subscription;
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    subscription?.unsubscribe();
+    setTimeout(() => subscribe(source, query, variables, onUpdates), RETRY_SECONDS * 1000);
+  };
+  subscription = client.subscribe({ query, variables, fetchPolicy: 'no-cache' }).subscribe({
+    next: ({ data, error }) => {
+      if (error) {
+        console.error('Subscription error:', error);
+        end();
+        return;
+      }
+      const updates = data?.[source];
+      if (!updates) return;
+      onUpdates(updates, snapshot);
+      snapshot = false;
+    },
+    error: (error) => {
+      console.error('Subscription error:', error);
+      end();
+    },
+    complete: end,
   });
 }
 

@@ -88,7 +88,9 @@ const POSITIONS_SUBSCRIPTION = gql`
   }
 `;
 
-subscribe(POSITIONS, POSITIONS_SUBSCRIPTION, { booked: TradeStatus.Booked, requested: TradeStatus.Requested }, (updates) => {
+subscribe(POSITIONS, POSITIONS_SUBSCRIPTION, { booked: TradeStatus.Booked, requested: TradeStatus.Requested }, (updates, snapshot) => {
+  // A connection starts with every row, so the grids drop the rows of the one before
+  if (snapshot) [positionsGridApi, tradesGridApi, requestsGridApi].forEach((api) => api.setGridOption('rowData', []));
   // All three grids change together, so they never show different timestamps
   positionsGridApi.applyTransaction(toTransaction(updates, POSITION_KEY));
   tradesGridApi.applyTransaction(toTransaction(updates.flatMap((update) => update[TRADES]), TRADE_KEY));
