@@ -18,14 +18,17 @@ spec:
       secret:
         name: record
 ---
-# Materialize logs in as the app user, so the user needs the replication attribute to read changes.
+# Materialize's login. It can read changes through replication, and tables.sql lets it read the
+# tables, and nothing else. Its password is in the Secret called source, which up.sh makes.
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:
-  name: app
+  name: materialize
 spec:
   cluster:
     name: postgres
-  name: app
+  name: materialize
   login: true
   replication: true
+  passwordSecret:
+    name: source

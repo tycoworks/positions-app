@@ -23,14 +23,14 @@ setup() {
   if [ -n "$(record -tA -c "SELECT 1 FROM pg_tables WHERE tablename = 'trades'")" ]; then
     echo "tables already created"
   else
-    record -f /model/tables.sql
+    record -v record_name="${RECORD_NAME:-postgres}" -v source_user="${SOURCE_USER:-postgres}" -f /model/tables.sql
     echo "tables created"
   fi
   if [ -n "$(mz -tA -c "SELECT 1 FROM mz_materialized_views WHERE name = 'positions'")" ]; then
     echo "views already created"
   else
-    mz -v record_host="${RECORD_HOST:-localhost}" -v record_port="${RECORD_PORT:-5432}" -v record_user="${RECORD_USER:-postgres}" \
-      -v record_password="${RECORD_PASSWORD:-postgres}" -v record_name="${RECORD_NAME:-postgres}" -f /model/views.sql
+    mz -v record_host="${RECORD_HOST:-localhost}" -v record_port="${RECORD_PORT:-5432}" -v record_name="${RECORD_NAME:-postgres}" \
+      -v source_user="${SOURCE_USER:-postgres}" -v source_password="${SOURCE_PASSWORD:-postgres}" -f /model/views.sql
     echo "views created"
   fi
 }

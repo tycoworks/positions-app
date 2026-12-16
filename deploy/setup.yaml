@@ -27,6 +27,16 @@ spec:
                 secretKeyRef:
                   name: record
                   key: password
+            - name: SOURCE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: source
+                  key: username
+            - name: SOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: source
+                  key: password
           volumeMounts:
             - name: model
               mountPath: /model

@@ -51,6 +51,10 @@ services:
     entrypoint: ["/data.sh", "setup"]
     environment:
       <<: [*database, *record]
+      # Materialize's login to Postgres. Here it's the superuser, a shortcut until Compose goes; on
+      # Kind it's a role of its own that can only read the tables.
+      SOURCE_USER: postgres
+      SOURCE_PASSWORD: postgres
     volumes:
       - ./model:/model:ro
       - ./data.sh:/data.sh:ro

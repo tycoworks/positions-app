@@ -40,13 +40,17 @@ until k get gatewayclass cloud-provider-kind >/dev/null 2>&1; do sleep 1; done
 helm --kube-context "kind-$CLUSTER" upgrade --install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts \
   --version "$CNPG_CHART" --namespace cnpg-system --create-namespace --wait --timeout "$WAIT" >/dev/null
 
-# Where Materialize and Postgres are, for every part that connects to them. Postgres's login is made
-# once, here, with a random password, so none is written in the repo.
+# Where Materialize and Postgres are, for every part that connects to them. Postgres's logins, the
+# app's and Materialize's, are made once, here, with random passwords, so none is written in the repo.
 k apply -f connections.yaml
-if ! k get secret record >/dev/null 2>&1; then
-  k create secret generic record --type=kubernetes.io/basic-auth \
-    --from-literal=username=app --from-literal=password="$(openssl rand -hex 16)"
-fi
+login() {
+  if ! k get secret "$1" >/dev/null 2>&1; then
+    k create secret generic "$1" --type=kubernetes.io/basic-auth \
+      --from-literal=username="$2" --from-literal=password="$(openssl rand -hex 16)"
+  fi
+}
+login record app
+login source materialize
 
 # The files setup and the simulator run, from the repo
 k create configmap model --from-file=../model/tables.sql --from-file=../model/views.sql --dry-run=client -o yaml | k apply -f -
@@ -54,7 +58,7 @@ k create configmap data-sh --from-file=../data.sh --dry-run=client -o yaml | k a
 
 k apply -f postgres.yaml -f materialized.yaml
 k wait --for=condition=Ready clusters.postgresql.cnpg.io/postgres --timeout="$WAIT"
-k wait --for=jsonpath='{.status.applied}'=true databaseroles.postgresql.cnpg.io/app --timeout="$WAIT"
+k wait --for=jsonpath='{.status.applied}'=true databaseroles.postgresql.cnpg.io/materialize --timeout="$WAIT"
 k rollout status statefulset/materialized --timeout="$WAIT"
 
 # A Job can't be changed once it's made, so setup is made again each time, and skips what's done

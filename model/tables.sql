@@ -57,3 +57,7 @@ ALTER TABLE trades REPLICA IDENTITY FULL;
 ALTER TABLE limit_rules REPLICA IDENTITY FULL;
 ALTER TABLE market_data REPLICA IDENTITY FULL;
 CREATE PUBLICATION record FOR TABLE instruments, trades, limit_rules, market_data;
+
+-- Materialize's login reads these tables and nothing else. data.sh passes its name, and the database's.
+GRANT CONNECT ON DATABASE :"record_name" TO :"source_user";
+GRANT SELECT ON instruments, trades, limit_rules, market_data TO :"source_user";
