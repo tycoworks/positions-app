@@ -93,11 +93,14 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Builds the gateway's one GraphQL schema, then exits: tycostream's queries and subscriptions for every
-  # read, and each table's mutations, from the OpenAPI documents Restate serves for them, for every write
-  # (gateway/mesh.config.ts). It reads both from the running services.
+  # Writes the gateway's one GraphQL schema to gateway/supergraph.graphql, then exits: tycostream's
+  # queries and subscriptions for every read, and each table's mutations, from the OpenAPI documents
+  # Restate serves for them, for every write (gateway/mesh.config.ts). It reads both from the running
+  # services. It isn't part of `up`: run it with `docker compose run --rm schema` after changing a view
+  # or a mutation, and commit the file.
   schema:
     build: ./gateway
+    profiles: ["schema"]
     command: ["-o", "out/supergraph.graphql"]
     environment:
       TYCOSTREAM_URL: http://tycostream:4000/graphql
@@ -105,25 +108,22 @@ services:
       RESTATE_INGRESS_URL: http://restate:8080
     volumes:
       - ./gateway/mesh.config.ts:/compose/mesh.config.ts:ro
-      - schema:/compose/out
+      - ./gateway:/compose/out
     depends_on:
       tycostream:
         condition: service_healthy
       floci:
         condition: service_started   # it deploys the function, and the schema step waits for Restate to have it
 
-  # Hive Gateway. Serves the schema as one GraphQL endpoint for the page, on 4000: reads go to
-  # tycostream, and writes to Restate.
+  # Hive Gateway. Serves gateway/supergraph.graphql as one GraphQL endpoint for the page, on
+  # 4000: reads go to tycostream, and writes to Restate.
   gateway:
     image: ghcr.io/graphql-hive/gateway:2.15.8
-    command: ["supergraph", "out/supergraph.graphql"]
+    command: ["supergraph", "supergraph.graphql"]
     volumes:
-      - schema:/gateway/out:ro
+      - ./gateway/supergraph.graphql:/gateway/supergraph.graphql:ro
     ports:
       - "4000:4000"
-    depends_on:
-      schema:
-        condition: service_completed_successfully
 
   # Keeps each trade's progress and state, and calls the function for each piece of work. Calls come
   # in on 8080, and its UI is on 9070.
@@ -177,4 +177,3 @@ services:
 
 volumes:
   function_packages:
-  schema:

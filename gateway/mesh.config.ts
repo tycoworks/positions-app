@@ -1,7 +1,7 @@
 // What goes into the one GraphQL schema: tycostream's queries and subscriptions over Materialize's
 // views, for every read, and each table's mutations, for every write, from the OpenAPI documents
-// Restate serves for them. The schema step reads this file and writes out/supergraph.graphql. It names
-// no table: it takes every Restate service whose name ends in MUTATIONS.
+// Restate serves for them. The schema step reads this file and writes gateway/supergraph.graphql. It
+// names no table: it takes every Restate service whose name ends in MUTATIONS.
 import { createRenameTransform, defineConfig, loadGraphQLHTTPSubgraph } from '@graphql-mesh/compose-cli'
 import { loadOpenAPISubgraph } from '@omnigraph/openapi'
 
