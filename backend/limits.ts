@@ -1,7 +1,7 @@
-// A symbol's limits. The limits view works out what is left under them, and this object is the gate
-// that checks each trade against that. Restate runs a `limits` object for each symbol, and one check
-// at a time, so two trades can't both take the last of a limit. A check writes its trade as Requested
-// first, so the view counts it. Its read of the view is at the foot of the file.
+// An instrument's limits. The limits view works out what is left under them, and this object is the
+// gate that checks each trade against that. Restate runs a `limits` object for each instrument, under
+// its id, and one check at a time, so two trades can't both take the last of a limit. A check writes
+// its trade as Requested first, so the view counts it. Its read of the view is at the foot of the file.
 import * as restate from "@restatedev/restate-sdk/lambda";
 import { eq } from "drizzle-orm";
 import { boolean, integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
@@ -20,8 +20,8 @@ export const limits = restate.object({
     // cancelled, it rejects the trade before the next check runs.
     check: async (ctx: restate.ObjectContext, trade: { id: string; quantity: number }): Promise<Checked> => {
       try {
-        const written = await ctx.run("write the request", () => insertTrade(trade.id, ctx.key, trade.quantity));
-        if (!written) throw new restate.TerminalError(`${ctx.key} can't be traded`);
+        const written = await ctx.run("write the request", () => insertTrade(trade.id, Number(ctx.key), trade.quantity));
+        if (!written) throw new restate.TerminalError(`instrument ${ctx.key} can't be traded`);
         // An id used before has a row that the view's checks leave out, so it's turned away here
         if (written !== TradeStatus.Requested) throw new restate.TerminalError(`trade ${trade.id} is already ${written}`);
         const view = await ctx.run("read the limits", () => readLimitCheck(trade.id));

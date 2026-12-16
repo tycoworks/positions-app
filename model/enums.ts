@@ -9,9 +9,3 @@ export enum TradeStatus {
   Rejected = "Rejected",
   Expired = "Expired",
 }
-
-// The answers a second person can give a pending trade, which are events of its machine
-export enum Answer {
-  Approve = "Approve",
-  Reject = "Reject",
-}

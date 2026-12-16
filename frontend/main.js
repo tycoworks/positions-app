@@ -1,5 +1,5 @@
 import { createGrid, ModuleRegistry, AllCommunityModule, themeAlpine } from 'ag-grid-community';
-import { Answer, TradeStatus } from '../model/enums.ts';
+import { TradeStatus } from '../model/enums.ts';
 import { Operation, gql, subscribe } from './graphql.js';
 import { requestTrade, answerRequest } from './requests.js';
 
@@ -14,6 +14,12 @@ const TRADE_KEY = 'id';
 
 // Each position's limits, which come joined to it from the limits view
 const LIMITS = 'limits';
+
+// The buttons a pending trade has, and the status each one sets
+const ANSWERS = [
+  { label: 'Approve', status: TradeStatus.Booked },
+  { label: 'Reject', status: TradeStatus.Rejected },
+];
 
 // The colour of each status a request can show
 const STATUS_COLORS = {
@@ -90,39 +96,41 @@ subscribe(POSITIONS, POSITIONS_SUBSCRIPTION, { booked: TradeStatus.Booked, reque
   offerSymbols();
 });
 
-// Show the trades and requests of the clicked position, which are already here, and put its symbol
-// in the ticket
+// Show the trades and requests of the clicked position, which are already here, and put its
+// instrument in the ticket
 function selectPosition(position) {
   selectedPosition = position[POSITION_KEY];
   document.querySelector('#trades-title').textContent = `Trades: ${position.symbol}`;
   document.querySelector('#requests-title').textContent = `Requests: ${position.symbol}`;
   tradesGridApi.onFilterChanged();
   requestsGridApi.onFilterChanged();
-  symbolSelect.value = position.symbol;
+  symbolSelect.value = position[POSITION_KEY];
 }
 
-// Offers the positions' symbols in the ticket, sorted. The options are replaced only when the symbols
-// change, and the symbol chosen stays chosen.
+// Offers the positions' instruments in the ticket, by symbol, sorted. Each option's value is the
+// instrument's id. The options are replaced only when the instruments change, and the one chosen stays
+// chosen.
 function offerSymbols() {
-  const symbols = new Set();
-  positionsGridApi.forEachNode((node) => symbols.add(node.data.symbol));
-  const sorted = [...symbols].sort();
-  if (sorted.join() === [...symbolSelect.options].map((option) => option.value).join()) return;
+  const instruments = new Map();
+  positionsGridApi.forEachNode((node) => instruments.set(String(node.data[POSITION_KEY]), node.data.symbol));
+  const sorted = [...instruments].sort(([, a], [, b]) => a.localeCompare(b));
+  if (sorted.map(([id]) => id).join() === [...symbolSelect.options].map((option) => option.value).join()) return;
   const chosen = symbolSelect.value;
-  symbolSelect.replaceChildren(...sorted.map((symbol) => new Option(symbol)));
-  if (symbols.has(chosen)) symbolSelect.value = chosen;
+  symbolSelect.replaceChildren(...sorted.map(([id, symbol]) => new Option(symbol, id)));
+  if (instruments.has(chosen)) symbolSelect.value = chosen;
 }
 
 // Sends the ticket's request: Buy as +quantity, Sell as -quantity. Both buttons are off until the reply.
 async function sendRequest(sign) {
   if (!symbolSelect.reportValidity() || !quantityInput.reportValidity()) return;
-  const request = { symbol: symbolSelect.value, quantity: sign * quantityInput.valueAsNumber };
+  const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber };
+  const symbol = symbolSelect.selectedOptions[0].text;
   buyButton.disabled = sellButton.disabled = true;
   showStatus('Sending');
   try {
     await requestTrade(ticketId, request);
     ticketId = crypto.randomUUID();
-    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${request.symbol}`);
+    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${symbol}`);
   } catch (error) {
     showStatus(error.message, true);
   } finally {
@@ -130,12 +138,12 @@ async function sendRequest(sign) {
   }
 }
 
-// Gives a pending trade its answer. The buttons stay off once the call is made, as the result comes
-// as a change of status, which takes the trade out of the grid or redraws its row.
-async function sendAnswer(id, answer, buttons) {
+// Gives a pending trade its answer, as the status it sets. The buttons stay off once the call is made,
+// as the result comes as a change of status, which takes the trade out of the grid or redraws its row.
+async function sendAnswer(id, status, buttons) {
   buttons.forEach((button) => { button.disabled = true; });
   try {
-    await answerRequest(id, answer);
+    await answerRequest(id, status);
   } catch (error) {
     buttons.forEach((button) => { button.disabled = false; });
     showStatus(error.message, true);
@@ -215,11 +223,11 @@ function getRequestsColumns() {
 function getAnswerButtons(params) {
   if (params.value !== TradeStatus.Pending) return null;
   const cell = document.createElement('span');
-  const buttons = [Answer.Approve, Answer.Reject].map((answer) => {
+  const buttons = ANSWERS.map(({ label, status }) => {
     const button = document.createElement('button');
-    button.textContent = answer;
+    button.textContent = label;
     button.style.marginRight = '6px';
-    button.addEventListener('click', () => sendAnswer(params.data[TRADE_KEY], answer, buttons));
+    button.addEventListener('click', () => sendAnswer(params.data[TRADE_KEY], status, buttons));
     return button;
   });
   cell.append(...buttons);

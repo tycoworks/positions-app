@@ -15,6 +15,9 @@ import pg from 'pg';
 
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
+const INSERT_TRADE = 'trades_mutations/insert_trades_one';
+const UPDATE_TRADE = 'trades_mutations/update_trades_by_pk';
+const NO_INSTRUMENT = 999_999; // an id no instrument has
 // The limits each instrument has in model/tables.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
@@ -43,12 +46,14 @@ const requests = []; // every request the tests make
 let approvalWait; // seconds, as the tests set it
 let approvalWaits; // each instrument's approval wait before the tests, to put back
 let deployed; // the function Restate sends its work to, as an AWS name
+let instruments; // each symbol's instrument id
 let large; // GOOG shares worth just enough to need approval
 
 before(async () => {
   ({ rows: approvalWaits } = await record.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
   await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
   approvalWait = TEST_APPROVAL_WAIT;
+  instruments = Object.fromEntries((await sql(record, 'SELECT symbol, id FROM instruments')).map((row) => [row.symbol, row.id]));
   const { deployment_id: id } = await admin('services/trades');
   deployed = (await admin('deployments')).deployments.find((deployment) => deployment.id === id).arn;
   for (const symbol of ['GOOG', 'MSFT']) {
@@ -88,11 +93,12 @@ test('the same request sent twice books one trade', async () => {
   assert.equal((await position('GOOG')).net, net - 10);
 });
 
-test('a request under an id used before is turned away, and the next request is booked', async () => {
+test('a request under an id Restate has forgotten is turned away, and the next request is booked', async () => {
   const { net } = await position('GOOG');
   const id = await request('GOOG', 10);
   await becomes(id, 'Booked');
-  await call(`trades/${id}/create`, { symbol: 'GOOG', quantity: 10 }); // with no idempotency key, the machine starts again
+  // Starts the machine again, as the insert does once Restate no longer keeps the id as its idempotency key
+  await call(`trades/${id}/create`, { instrumentId: instruments.GOOG, quantity: 10 });
   await until(async () => (await state(id)) === 'Invalid', 15, 'the request under a used id was not turned away');
   assert.deepEqual(await statuses(id), ['Booked']);
   await becomes(await request('GOOG', -10), 'Booked'); // not held up by it
@@ -101,17 +107,13 @@ test('a request under an id used before is turned away, and the next request is 
 
 test("a request that can't be a trade is turned away, and nothing is written", async () => {
   const id = randomUUID();
-  await call(`trades/${id}/create`, { symbol: 'NOPE', quantity: 10 });
+  await insert(id, NO_INSTRUMENT, 10);
   await until(async () => (await state(id)) === 'Invalid', 15);
   assert.deepEqual(await statuses(id), []);
 
-  // A quantity that isn't a whole number is turned away at the door, by the machine's own schema
-  const response = await fetch(`${RESTATE}/restate/call/trades/${randomUUID()}/create`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ symbol: 'GOOG', quantity: 1.5 }),
-  });
-  assert.equal(response.status, 400);
+  // A quantity that isn't a whole number is turned away at the door, by the mutation's own schema
+  const status = await statusOf(INSERT_TRADE, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 } });
+  assert.equal(status, 400);
 });
 
 test('a trade that would pass the limit is rejected', async () => {
@@ -150,7 +152,11 @@ test('a large trade is pending until approved, and counts towards the limit mean
   const other = await request('GOOG', shares(POSITION_LIMIT - value - (large * price) / 2, price));
   await becomes(other, 'Rejected');
 
-  await answer(id, 'Approve');
+  // A status that no answer sets is turned away, by the machine, which has no event for it
+  assert.ok((await statusOf(UPDATE_TRADE, { pk_columns: { id }, _set: { status: 'Expired' } })) >= 400, 'a client set a status no answer sets');
+  await becomes(id, 'Pending');
+
+  await answer(id, 'Booked');
   await becomes(id, 'Booked');
   assert.equal((await position('GOOG')).net, net + large);
 });
@@ -160,10 +166,10 @@ test('a pending trade that is rejected is not booked, and a later answer changes
   const id = await request('GOOG', -large);
   await becomes(id, 'Pending');
   const made = await requestedAt(id);
-  await answer(id, 'Reject');
+  await answer(id, 'Rejected');
   await becomes(id, 'Rejected');
   assert.equal(await requestedAt(id), made, 'a rejected request keeps the time it was made');
-  await answer(id, 'Approve'); // the machine has no move for it from rejected, so it is ignored
+  await answer(id, 'Booked'); // the machine has no move for it from rejected, so it is ignored
   await becomes(id, 'Rejected');
   assert.equal((await position('GOOG')).net, net);
 });
@@ -181,7 +187,7 @@ test('with the function killed while a trade is pending, approving it books it o
   const id = await request('GOOG', -large);
   await becomes(id, 'Pending');
   killFunction();
-  await answer(id, 'Approve');
+  await answer(id, 'Booked');
   await becomes(id, 'Booked', 30);
   assert.equal((await position('GOOG')).net, net - large);
 });
@@ -194,12 +200,12 @@ test('with Restate killed while a trade is pending, approving it books it once',
   await sleep(2000);
   compose('start', 'restate');
   await until(async () => (await fetch(`${RESTATE}/restate/health`).catch(() => ({}))).ok, 30);
-  await answer(id, 'Approve');
+  await answer(id, 'Booked');
   await becomes(id, 'Booked', 30);
 
   const back = await request('GOOG', -large); // put it back
   await becomes(back, 'Pending');
-  await answer(back, 'Approve');
+  await answer(back, 'Booked');
   await becomes(back, 'Booked');
   assert.equal((await position('GOOG')).net, net);
 });
@@ -235,7 +241,7 @@ test("with the function killed between a request's row and its outcome, the retr
     const second = await request('MSFT', side * shares(room - 90_000 + 20_000, price));
     // The kill must land while the outcome is held: the request has only its first row, and its check is unfinished
     assert.deepEqual(await statuses(first), ['Requested'], 'the outcome was written before the kill');
-    assert.ok(await running('limits/MSFT/check'), "the check wasn't held, so the kill would miss it");
+    assert.ok(await running(`limits/${instruments.MSFT}/check`), "the check wasn't held, so the kill would miss it");
     killFunction();
     await becomes(first, 'Booked', 90);
     await becomes(second, 'Rejected', 90);
@@ -298,7 +304,7 @@ for (const { name, hold, quantity, stop } of [
     await withChanged([hold()], async () => {
       const id = await request('GOOG', quantity());
       await written(id);
-      const check = await running('limits/GOOG/check');
+      const check = await running(`limits/${instruments.GOOG}/check`);
       await admin(`invocations/${check}/${stop}`, undefined, 'PATCH');
       await until(async () => (await statuses(id)).join() === 'Rejected' && (await state(id)) === 'Invalid', 90, 'the request never ended Rejected, with its machine Invalid');
     });
@@ -314,17 +320,32 @@ test('every request left exactly one trade, and none is still requested or pendi
   assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || trade.status === 'Pending' || trade.status === 'Requested'), []);
 });
 
-// Asks for a trade, under a new id or the one given, and gives the id back. The id goes as the
-// idempotency key too, as the page sends it.
+// Asks for a trade, under a new id or the one given, and gives the id back
 async function request(symbol, quantity, id = randomUUID()) {
-  await call(`trades/${id}/create`, { symbol, quantity }, { 'idempotency-key': id });
+  await insert(id, instruments[symbol], quantity);
   if (!requests.includes(id)) requests.push(id);
   return id;
 }
 
-// Approves or rejects a trade that is waiting for approval
-async function answer(id, which) {
-  await call(`trades/${id}/send`, { type: which });
+// Inserts a trade, through the trades table's mutation
+async function insert(id, instrument_id, quantity) {
+  await call(INSERT_TRADE, { object: { id, instrument_id, quantity } });
+}
+
+// Answers a trade that is waiting for approval, by setting its status: Booked or Rejected
+async function answer(id, status) {
+  await call(UPDATE_TRADE, { pk_columns: { id }, _set: { status } });
+}
+
+// Calls one of the function's handlers through Restate, and gives the HTTP status of its reply
+async function statusOf(handler, body) {
+  const response = await fetch(`${RESTATE}/restate/call/${handler}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  await response.text();
+  return response.status;
 }
 
 // The state of a trade's machine, as Restate holds it
@@ -333,10 +354,10 @@ async function state(id) {
 }
 
 // Calls one of the function's handlers through Restate, and gives its reply
-async function call(handler, body, headers = {}) {
+async function call(handler, body) {
   const response = await fetch(`${RESTATE}/restate/call/${handler}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json' },
     body: body && JSON.stringify(body),
   });
   const text = await response.text();
