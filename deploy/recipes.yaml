@@ -1,0 +1,64 @@
+# Serves the Terraform recipes in deploy/recipes to Radius as files over HTTP, from the ConfigMap
+# up.sh packs them into. Radius takes recipes only from Git, a registry, or a URL, and Radius's own
+# tests serve theirs on Kind this way. A demo shortcut: a real environment would point at a tag in Git.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recipes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: recipes
+  template:
+    metadata:
+      labels:
+        app: recipes
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.30-alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: recipes
+              mountPath: /usr/share/nginx/html
+      volumes:
+        - name: recipes
+          configMap:
+            name: recipes
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recipes
+spec:
+  selector:
+    app: recipes
+  ports:
+    - port: 80
+---
+# Lets Radius's recipes make the operators' resources. Radius runs Terraform as its dynamic-rp
+# service account, whose own role covers Kubernetes's built-in kinds and a few others, and not an
+# operator's.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recipes
+rules:
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["clusters"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recipes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recipes
+subjects:
+  - kind: ServiceAccount
+    name: dynamic-rp
+    namespace: radius-system

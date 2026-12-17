@@ -11,6 +11,9 @@ CNPG_CHART=0.30.0   # CloudNativePG 1.31.0
 RESTATE_OPERATOR_CHART=3.4.1
 WAIT=300s   # the first run pulls each image
 GATEWAY=http://localhost:4000   # where the page calls the gateway, through the port kind.yaml maps
+ENVOY_NODE_PORT=30080   # kind.yaml maps it to the Mac's port 8000
+ENVIRONMENT=local   # the Radius environment, for the app on this cluster
+NAMESPACE=positions-app   # where Radius puts the app's resources
 
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
 
@@ -26,6 +29,17 @@ helm --kube-context "kind-$CLUSTER" upgrade --install cnpg cloudnative-pg --repo
   --version "$CNPG_CHART" --namespace cnpg-system --create-namespace --wait --timeout "$WAIT" >/dev/null
 helm --kube-context "kind-$CLUSTER" upgrade --install restate-operator oci://ghcr.io/restatedev/restate-operator-helm \
   --version "$RESTATE_OPERATOR_CHART" --namespace restate-operator --create-namespace --wait --timeout "$WAIT" >/dev/null
+
+# Radius, at the version of the rad command, with Contour as its front door. Contour tells Envoy where
+# each path goes, and Envoy takes the node port kind.yaml maps, since Kind has no load balancer.
+rad install kubernetes --kubecontext "kind-$CLUSTER" \
+  --contour-set envoy.service.type=NodePort --contour-set "envoy.service.nodePorts.http=$ENVOY_NODE_PORT"
+
+# rad's workspace for this cluster, which rad keeps in ~/.rad/config.yaml, then the group that holds
+# the environment and the app, which needs the workspace first
+rad workspace create kubernetes "$CLUSTER" --context "kind-$CLUSTER" --force >/dev/null
+rad group create "$CLUSTER" >/dev/null
+rad group switch "$CLUSTER" >/dev/null
 
 # Where Materialize and Postgres are, for every part that connects to them. Postgres's logins, the
 # app's and Materialize's, are made once, here, with random passwords, so none is written in the repo.
@@ -71,6 +85,24 @@ k wait --for=condition=Ready restatedeployment/backend --timeout="$WAIT"
 k apply -f tycostream.yaml -f gateway.yaml
 k rollout status deployment/tycostream --timeout="$WAIT"
 k rollout status deployment/gateway --timeout="$WAIT"
+
+# The recipes, packed for the recipes Service. gzip -n leaves out the time, so the same files give
+# the same archive, and Mac metadata is left out, since Terraform would read ._main.tf as code.
+packed=$(mktemp -d)
+for recipe in recipes/*/; do
+  COPYFILE_DISABLE=1 tar -cf - --no-mac-metadata -C "$recipe" . | gzip -n > "$packed/$(basename "$recipe").tgz"
+done
+k create configmap recipes --from-file="$packed" --dry-run=client -o yaml | k apply -f -
+rm -r "$packed"
+k apply -f recipes.yaml
+k rollout status deployment/recipes --timeout="$WAIT"
+
+# Through Radius, so far alongside the rest: the platform's side, then the app, with Postgres's app
+# user as today's
+k create namespace "$NAMESPACE" --dry-run=client -o yaml | k apply -f -
+rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
+rad deploy app.bicep --environment "$ENVIRONMENT" \
+  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)"
 
 # Colima forwards the port to this machine a moment after the cluster starts
 for _ in $(seq 30); do curl -sf -o /dev/null "$GATEWAY/readiness" && break; sleep 1; done

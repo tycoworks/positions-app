@@ -1,0 +1,5 @@
+{
+  "extensions": {
+    "radius": "br:ghcr.io/radius-project/bicep-types-radius:0.63.0"
+  }
+}
