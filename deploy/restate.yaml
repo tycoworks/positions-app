@@ -1,0 +1,17 @@
+# Restate, which keeps each trade's progress and state, and calls the handlers for each piece of work.
+# Its operator runs it in a namespace of its own, named after it, and lets in only the callers listed
+# here. Calls come in on 8080, and its UI is on 9070.
+apiVersion: restate.dev/v1
+kind: RestateCluster
+metadata:
+  name: restate
+spec:
+  compute:
+    image: docker.restate.dev/restatedev/restate:1.8.1
+  storage:
+    storageRequestBytes: 2147483648   # 2 GiB
+  # The operator starts the cluster once its one node is running, so the node mustn't start it too
+  cluster:
+    autoProvision: true
+  config: |
+    auto-provision = false

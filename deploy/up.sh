@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 CLUSTER=positions-app
 CLOUD_PROVIDER_IMAGE=registry.k8s.io/cloud-provider-kind/cloud-controller-manager:v0.12.0
 CNPG_CHART=0.30.0   # CloudNativePG 1.31.0
+RESTATE_OPERATOR_CHART=3.4.1
 WAIT=300s   # the first run pulls each image
 
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
@@ -36,9 +37,12 @@ if [ -z "$(docker ps -q --filter 'name=^cloud-provider-kind$')" ]; then
 fi
 until k get gatewayclass cloud-provider-kind >/dev/null 2>&1; do sleep 1; done
 
-# The operators, from their Helm charts. CloudNativePG runs Postgres.
+# The operators, from their Helm charts. CloudNativePG runs Postgres, and Restate's runs Restate and
+# the handlers.
 helm --kube-context "kind-$CLUSTER" upgrade --install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts \
   --version "$CNPG_CHART" --namespace cnpg-system --create-namespace --wait --timeout "$WAIT" >/dev/null
+helm --kube-context "kind-$CLUSTER" upgrade --install restate-operator oci://ghcr.io/restatedev/restate-operator-helm \
+  --version "$RESTATE_OPERATOR_CHART" --namespace restate-operator --create-namespace --wait --timeout "$WAIT" >/dev/null
 
 # Where Materialize and Postgres are, for every part that connects to them. Postgres's logins, the
 # app's and Materialize's, are made once, here, with random passwords, so none is written in the repo.
@@ -56,10 +60,11 @@ login source materialize
 k create configmap model --from-file=../model/tables.sql --from-file=../model/views.sql --dry-run=client -o yaml | k apply -f -
 k create configmap data-sh --from-file=../data.sh --dry-run=client -o yaml | k apply -f -
 
-k apply -f postgres.yaml -f materialized.yaml
+k apply -f postgres.yaml -f materialized.yaml -f restate.yaml
 k wait --for=condition=Ready clusters.postgresql.cnpg.io/postgres --timeout="$WAIT"
 k wait --for=jsonpath='{.status.applied}'=true databaseroles.postgresql.cnpg.io/materialize --timeout="$WAIT"
 k rollout status statefulset/materialized --timeout="$WAIT"
+k wait --for=condition=Ready restatecluster/restate --timeout="$WAIT"
 
 # A Job can't be changed once it's made, so setup is made again each time, and skips what's done
 k delete job setup --ignore-not-found >/dev/null
@@ -68,6 +73,15 @@ k wait --for=condition=complete job/setup --timeout="$WAIT" || { k logs job/setu
 
 k apply -f simulator.yaml
 k rollout status deployment/simulator --timeout="$WAIT"
+
+# The handlers' image, tagged with its ID, so a change to the code is a change to the pods. Without
+# provenance, which records when it was built, the same code gives the same ID.
+id=$(docker build -q --provenance=false -f ../backend/Dockerfile ..)
+image="positions-app-backend:$(echo "${id#sha256:}" | cut -c1-12)"
+docker tag "$id" "$image"
+kind load docker-image "$image" --name "$CLUSTER"
+sed "s|image: positions-app-backend$|image: $image|" backend.yaml | k apply -f -
+k wait --for=condition=Ready restatedeployment/backend --timeout="$WAIT"
 
 k apply -f gateway.yaml -f stand-in.yaml
 k wait --for=condition=Programmed gateway/positions-app --timeout="$WAIT"

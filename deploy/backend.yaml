@@ -1,0 +1,43 @@
+# The handlers, from backend/server.ts. Restate's operator runs them, and tells Restate where they are.
+# Each change to the pods is a new version: Restate sends new work to it, and lets the old one finish
+# what it started. up.sh builds the image, and puts its tag here.
+apiVersion: restate.dev/v1beta1
+kind: RestateDeployment
+metadata:
+  name: backend
+spec:
+  restate:
+    register:
+      cluster: restate
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: positions-app-backend
+          ports:
+            - name: restate
+              containerPort: 9080
+          envFrom:
+            - configMapRef:
+                name: connections
+          env:
+            - name: RECORD_USER
+              valueFrom:
+                secretKeyRef:
+                  name: record
+                  key: username
+            - name: RECORD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: record
+                  key: password
+            # The handlers read the views with real-time recency: each read waits until Materialize has
+            # every change Postgres had when it was sent, so a read straight after a write sees it
+            - name: DATABASE_OPTIONS
+              value: -c real_time_recency=true

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bundle": "esbuild index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/index.js --log-level=warning",
+    "bundle": "esbuild index.ts server.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist --log-level=warning",
     "check": "tsc --noEmit"
   },
   "dependencies": {
