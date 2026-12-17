@@ -19,7 +19,7 @@ x-record: &record
 services:
   # Holds the record. Materialize reads every change to its tables through logical replication.
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     command: ["postgres", "-c", "wal_level=logical"]
     environment:
       POSTGRES_USER: postgres       # as in x-record

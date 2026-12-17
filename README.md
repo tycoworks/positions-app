@@ -39,7 +39,7 @@ npm test
 
 ## Tested with
 
-- Postgres 17
+- Postgres 19
 - Materialize v26.49
 - tycostream v0.6.1
 - Restate v1.8.1
