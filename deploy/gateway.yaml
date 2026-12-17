@@ -1,27 +1,47 @@
-# The cluster's one way in, as a cloud's load balancer would be: the page calls /graphql here.
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
+# Hive Gateway. Serves gateway/supergraph.graphql as one GraphQL endpoint for the page: reads go to
+# tycostream, and writes to Restate, at the addresses the file names. The page calls it on the Mac's
+# port 4000, which kind.yaml maps to this Service's node port.
+apiVersion: apps/v1
+kind: Deployment
 metadata:
-  name: positions-app
+  name: gateway
 spec:
-  gatewayClassName: cloud-provider-kind
-  listeners:
-    - name: http
-      protocol: HTTP
-      port: 80
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: gateway
+          image: ghcr.io/graphql-hive/gateway:2.15.8
+          args: ["supergraph", "supergraph.graphql"]
+          ports:
+            - containerPort: 4000
+          readinessProbe:
+            httpGet:
+              path: /readiness
+              port: 4000
+            periodSeconds: 2
+          volumeMounts:
+            - name: supergraph
+              mountPath: /gateway/supergraph.graphql
+              subPath: supergraph.graphql
+      volumes:
+        - name: supergraph
+          configMap:
+            name: supergraph
 ---
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
+apiVersion: v1
+kind: Service
 metadata:
-  name: graphql
+  name: gateway
 spec:
-  parentRefs:
-    - name: positions-app
-  rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /graphql
-      backendRefs:
-        - name: stand-in
-          port: 80
+  type: NodePort
+  selector:
+    app: gateway
+  ports:
+    - port: 4000
+      nodePort: 30400

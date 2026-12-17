@@ -15,3 +15,23 @@ spec:
     autoProvision: true
   config: |
     auto-provision = false
+  # The gateway is the one caller of the handlers
+  security:
+    networkPeers:
+      ingress:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+          podSelector:
+            matchLabels:
+              app: gateway
+---
+# The gateway's schema file names Restate as http://restate:8080, as Compose does. This gives that
+# name to Restate's Service in its own namespace.
+apiVersion: v1
+kind: Service
+metadata:
+  name: restate
+spec:
+  type: ExternalName
+  externalName: restate.restate.svc.cluster.local

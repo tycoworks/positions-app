@@ -1,6 +1,10 @@
-# The local Kubernetes cluster: one node, which runs the control plane and every part.
+# The local Kubernetes cluster: one node, which runs the control plane and every part. The page calls
+# Hive Gateway on the Mac's port 4000, which reaches the gateway Service's node port.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: positions-app
 nodes:
   - role: control-plane
+    extraPortMappings:
+      - containerPort: 30400
+        hostPort: 4000

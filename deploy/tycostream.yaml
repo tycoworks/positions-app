@@ -1,0 +1,51 @@
+# tycostream. Serves the views in model/schema.yaml as GraphQL to the gateway: queries, and
+# subscriptions over SSE. It reads where Materialize is from the connections ConfigMap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tycostream
+spec:
+  selector:
+    matchLabels:
+      app: tycostream
+  template:
+    metadata:
+      labels:
+        app: tycostream
+    spec:
+      containers:
+        - name: tycostream
+          image: ghcr.io/tycoworks/tycostream:v0.6.1
+          ports:
+            - containerPort: 4000
+          envFrom:
+            - configMapRef:
+                name: connections
+          env:
+            - name: GRAPHQL_PORT
+              value: "4000"
+            - name: SCHEMA_PATH
+              value: /model/schema.yaml
+          # tycostream has no health endpoint, so this asks it for a GraphQL answer, as Compose does
+          readinessProbe:
+            exec:
+              command: ["node", "-e", "fetch('http://localhost:4000/graphql', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({query: '{ __typename }'})}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            periodSeconds: 2
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: model
+              mountPath: /model
+      volumes:
+        - name: model
+          configMap:
+            name: model
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tycostream
+spec:
+  selector:
+    app: tycostream
+  ports:
+    - port: 4000
