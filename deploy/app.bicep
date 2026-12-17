@@ -1,6 +1,7 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres, and a container that connects to it to show what Radius hands over.
+// Postgres, Materialize, and a container that connects to both to show what Radius hands over.
 extension radius
+extension materializeDatabases
 
 @description('The environment to deploy into, which rad passes in')
 param environment string
@@ -27,7 +28,15 @@ resource postgres 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
   }
 }
 
-// Prints what the connection gives it, then waits until Postgres answers at that address
+resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = {
+  name: 'materialize'
+  properties: {
+    environment: environment
+    application: app.id
+  }
+}
+
+// Prints what the connections give it, then waits until Postgres and Materialize answer there
 resource check 'Radius.Compute/containers@2025-08-01-preview' = {
   name: 'check'
   properties: {
@@ -41,13 +50,16 @@ resource check 'Radius.Compute/containers@2025-08-01-preview' = {
           '-c'
         ]
         args: [
-          'env | grep ^CONNECTION_; until pg_isready -h "$CONNECTION_POSTGRES_HOST" -p "$CONNECTION_POSTGRES_PORT"; do sleep 2; done; sleep infinity'
+          'env | grep ^CONNECTION_ | sort; until pg_isready -h "$CONNECTION_POSTGRES_HOST" -p "$CONNECTION_POSTGRES_PORT"; do sleep 2; done; psql -h "$CONNECTION_MATERIALIZE_HOST" -p "$CONNECTION_MATERIALIZE_PORT" -U "$CONNECTION_MATERIALIZE_USERNAME" "$CONNECTION_MATERIALIZE_DATABASE" -Atc "SELECT mz_version()"; sleep infinity'
         ]
       }
     }
     connections: {
       postgres: {
         source: postgres.id
+      }
+      materialize: {
+        source: materialize.id
       }
     }
   }

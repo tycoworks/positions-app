@@ -100,6 +100,12 @@ k rollout status deployment/recipes --timeout="$WAIT"
 # Through Radius, so far alongside the rest: the platform's side, then the app, with Postgres's app
 # user as today's
 k create namespace "$NAMESPACE" --dry-run=client -o yaml | k apply -f -
+# Our own types, for what Radius has none of. Radius learns each from its file, and Bicep checks the
+# app against the extension made from it, which bicepconfig.json points at.
+for type in types/*.yaml; do
+  rad resource-type create --from-file "$type" >/dev/null
+  out=$(rad bicep publish-extension --from-file "$type" --target "${type%.yaml}.tgz" --force 2>&1) || { echo "$out" >&2; exit 1; }
+done
 rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
 rad deploy app.bicep --environment "$ENVIRONMENT" \
   -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)"
