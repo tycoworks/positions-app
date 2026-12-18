@@ -1,6 +1,7 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres and Materialize, each with its schema, Restate with the handlers, the simulator, and a
-// container that connects to both databases to show what Radius hands over.
+// Postgres and Materialize, each with its schema, Restate with the handlers, the simulator,
+// tycostream, and the gateway at /graphql, and a container that connects to both databases to show
+// what Radius hands over.
 extension radius
 extension postgreSqlSchemas
 extension materializeDatabases
@@ -31,6 +32,12 @@ param materializeSchemaImage string
 @description('The simulator\'s image, which up.sh builds')
 param simulatorImage string
 
+@description('tycostream\'s image, with the views it serves, which up.sh builds')
+param tycostreamImage string
+
+@description('The gateway\'s image, with its schema, which up.sh builds')
+param gatewayImage string
+
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
   name: 'positions-app'
   properties: {
@@ -47,7 +54,9 @@ resource postgres 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
     username: appUser
     password: password
     // Materialize's login, which can read every table and its changes, and change nothing. Radius
-    // runs initSql once, when it creates the database.
+    // runs initSql once, when it creates the database. It's built from the secure sourcePassword,
+    // which Bicep can't follow through join().
+    #disable-next-line use-secure-value-for-secure-inputs
     initSql: join([
       'CREATE ROLE ${sourceUser} LOGIN REPLICATION PASSWORD \'${sourcePassword}\';'
       'GRANT CONNECT ON DATABASE ${database} TO ${sourceUser};'
@@ -68,6 +77,8 @@ resource sourceLogin 'Radius.Security/secrets@2025-08-01-preview' = {
     application: app.id
     data: {
       username: {
+        // A username isn't secret
+        #disable-next-line use-secure-value-for-secure-inputs
         value: sourceUser
       }
       password: {
@@ -210,6 +221,134 @@ resource simulator 'Radius.Compute/containers@2025-08-01-preview' = {
   dependsOn: [
     materializeSchema
   ]
+}
+
+// Serves the views in model/schema.yaml as GraphQL, to the gateway: queries, and subscriptions over
+// SSE. It reads where Materialize is under its own names.
+resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
+  name: 'tycostream'
+  properties: {
+    environment: environment
+    application: app.id
+    containers: {
+      tycostream: {
+        image: tycostreamImage
+        ports: {
+          graphql: {
+            containerPort: graphqlPort
+          }
+        }
+        env: {
+          DATABASE_HOST: {
+            value: materialize.properties.host
+          }
+          DATABASE_PORT: {
+            value: string(materialize.properties.port)
+          }
+          DATABASE_USER: {
+            value: materialize.properties.username
+          }
+          DATABASE_NAME: {
+            value: materialize.properties.database
+          }
+          GRAPHQL_PORT: {
+            value: string(graphqlPort)
+          }
+        }
+        // tycostream has no health endpoint, so this asks it for a GraphQL answer, as Compose does
+        readinessProbe: {
+          exec: {
+            command: [
+              'node'
+              '-e'
+              'fetch("http://localhost:${graphqlPort}/graphql", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({query: "{ __typename }"})}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+            ]
+          }
+          periodSeconds: 2
+          timeoutSeconds: 5
+        }
+      }
+    }
+    connections: {
+      materialize: {
+        source: materialize.id
+      }
+    }
+  }
+  dependsOn: [
+    materializeSchema
+  ]
+}
+
+// Where tycostream and Hive Gateway listen
+var graphqlPort = 4000
+
+// Hive Gateway, which serves one GraphQL endpoint for the page: reads go to tycostream, and writes to
+// Restate. Radius's containers recipe names each container's Service <resource>-<container>, and
+// gives what connects to a container no address, so the gateway's are written out here.
+resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
+  name: 'gateway'
+  properties: {
+    environment: environment
+    application: app.id
+    containers: {
+      gateway: {
+        image: gatewayImage
+        ports: {
+          graphql: {
+            containerPort: graphqlPort
+          }
+        }
+        env: {
+          VIEWS_URL: {
+            value: 'http://${tycostream.name}-tycostream:${graphqlPort}/graphql'
+          }
+          TRADES_MUTATIONS_URL: {
+            value: 'http://${restate.properties.host}:${restate.properties.port}'
+          }
+        }
+        readinessProbe: {
+          httpGet: {
+            path: '/readiness'
+            port: graphqlPort
+          }
+          periodSeconds: 2
+        }
+      }
+    }
+    connections: {
+      tycostream: {
+        source: tycostream.id
+      }
+      restate: {
+        source: restate.id
+      }
+    }
+  }
+}
+
+// The page's way in: /graphql, through Radius's front door, to the gateway
+resource graphql 'Radius.Compute/routes@2025-08-01-preview' = {
+  name: 'graphql'
+  properties: {
+    environment: environment
+    application: app.id
+    kind: 'HTTP'
+    rules: [
+      {
+        matches: [
+          {
+            httpPath: '/graphql'
+          }
+        ]
+        destinationContainer: {
+          resourceId: gateway.id
+          containerName: 'gateway'
+          containerPort: graphqlPort
+        }
+      }
+    ]
+  }
 }
 
 // Prints what the connections give it, then waits until Postgres and Materialize answer there

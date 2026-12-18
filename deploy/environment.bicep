@@ -28,6 +28,10 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
         kind: 'terraform'
         source: '${contrib}//Compute/containers/recipes/kubernetes/terraform?ref=${contribCommit}'
       }
+      'Radius.Compute/routes': {
+        kind: 'terraform'
+        source: '${contrib}//Compute/routes/recipes/kubernetes/terraform?ref=${contribCommit}'
+      }
       'Radius.Data/postgreSqlDatabases': {
         kind: 'terraform'
         source: '${recipes}/postgres.tgz'

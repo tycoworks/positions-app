@@ -121,16 +121,20 @@ for type in types/*.yaml; do
   out=$(rad bicep publish-extension --from-file "$type" --target "${type%.yaml}.tgz" --force 2>&1) || { echo "$out" >&2; exit 1; }
 done
 rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
-# The images that make Postgres's schema and Materialize's, and the simulator's
+# The images that make Postgres's schema and Materialize's, then the simulator's, tycostream's, and
+# the gateway's
 postgres_schema_image=$(build positions-app-postgres-schema --target postgres-schema \
   -f ../backend/Dockerfile ..)
 materialize_schema_image=$(build positions-app-materialize-schema ../model/views)
 simulator_image=$(build positions-app-simulator ../simulator)
+tycostream_image=$(build positions-app-tycostream ../model)
+gateway_image=$(build positions-app-gateway --target serve ../gateway)
 rad deploy app.bicep --environment "$ENVIRONMENT" \
   -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" \
   -p sourcePassword="$(k get secret source -o jsonpath='{.data.password}' | base64 -d)" \
   -p backendImage="$image" -p postgresSchemaImage="$postgres_schema_image" \
-  -p materializeSchemaImage="$materialize_schema_image" -p simulatorImage="$simulator_image"
+  -p materializeSchemaImage="$materialize_schema_image" -p simulatorImage="$simulator_image" \
+  -p tycostreamImage="$tycostream_image" -p gatewayImage="$gateway_image"
 
 # Colima forwards the port to this machine a moment after the cluster starts
 for _ in $(seq 30); do curl -sf -o /dev/null "$GATEWAY/readiness" && break; sleep 1; done
