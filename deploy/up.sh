@@ -95,6 +95,9 @@ done
 k create configmap recipes --from-file="$packed" --dry-run=client -o yaml | k apply -f -
 rm -r "$packed"
 k apply -f recipes.yaml
+# A new pod, since a running one sees a changed ConfigMap only after a minute or so. It costs a few
+# seconds a run.
+k rollout restart deployment/recipes >/dev/null
 k rollout status deployment/recipes --timeout="$WAIT"
 
 # Through Radius, so far alongside the rest: the platform's side, then the app, with Postgres's app
@@ -108,7 +111,7 @@ for type in types/*.yaml; do
 done
 rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
 rad deploy app.bicep --environment "$ENVIRONMENT" \
-  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)"
+  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" -p backendImage="$image"
 
 # Colima forwards the port to this machine a moment after the cluster starts
 for _ in $(seq 30); do curl -sf -o /dev/null "$GATEWAY/readiness" && break; sleep 1; done

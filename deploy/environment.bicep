@@ -32,6 +32,14 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
         kind: 'terraform'
         source: '${recipes}/materialize.tgz'
       }
+      'Tycoworks.Compute/restateClusters': {
+        kind: 'terraform'
+        source: '${recipes}/restate-cluster.tgz'
+      }
+      'Tycoworks.Compute/restateDeployments': {
+        kind: 'terraform'
+        source: '${recipes}/restate-deployment.tgz'
+      }
     }
   }
 }

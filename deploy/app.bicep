@@ -1,7 +1,10 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres, Materialize, and a container that connects to both to show what Radius hands over.
+// Postgres, Materialize, Restate with the handlers, and a container that connects to both databases
+// to show what Radius hands over.
 extension radius
 extension materializeDatabases
+extension restateClusters
+extension restateDeployments
 
 @description('The environment to deploy into, which rad passes in')
 param environment string
@@ -9,6 +12,9 @@ param environment string
 @description('The password of Postgres\'s app user, which up.sh keeps in the record Secret')
 @secure()
 param password string
+
+@description('The handlers\' image, which up.sh builds')
+param backendImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
   name: 'positions-app'
@@ -33,6 +39,35 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
   properties: {
     environment: environment
     application: app.id
+  }
+}
+
+resource restate 'Tycoworks.Compute/restateClusters@2026-12-17-preview' = {
+  name: 'restate'
+  properties: {
+    environment: environment
+    application: app.id
+  }
+}
+
+// The handlers, from backend/server.ts
+resource backend 'Tycoworks.Compute/restateDeployments@2026-12-17-preview' = {
+  name: 'backend'
+  properties: {
+    environment: environment
+    application: app.id
+    image: backendImage
+    connections: {
+      restate: {
+        source: restate.id
+      }
+      postgres: {
+        source: postgres.id
+      }
+      materialize: {
+        source: materialize.id
+      }
+    }
   }
 }
 

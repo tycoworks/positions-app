@@ -1,0 +1,33 @@
+# Our own Radius type for Restate, which keeps each piece of work's progress and state, and calls the
+# handlers for it. Radius has none. The recipe each environment picks decides how it runs: on Kind,
+# recipes/restate-cluster has Restate's operator run it.
+namespace: Tycoworks.Compute
+types:
+  restateClusters:
+    description: |
+      A Restate cluster, which calls the handlers of each restateDeployments that connects to it. A
+      container that connects to one gets the address for calls as CONNECTION_<NAME>_HOST and _PORT.
+    apiVersions:
+      '2026-12-17-preview':
+        schema:
+          type: object
+          properties:
+            environment:
+              type: string
+              description: (Required) The Radius Environment ID.
+            application:
+              type: string
+              description: (Optional) The Radius Application ID.
+            cluster:
+              type: string
+              readOnly: true
+              description: (Read Only) The cluster's name, which handlers register with.
+            host:
+              type: string
+              readOnly: true
+              description: (Read Only) The host name callers send calls to.
+            port:
+              type: integer
+              readOnly: true
+              description: (Read Only) The port for calls.
+          required: [environment]
