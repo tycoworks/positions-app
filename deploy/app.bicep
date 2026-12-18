@@ -1,7 +1,6 @@
-// The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres and Materialize, each with its schema, Restate with the handlers, the simulator,
-// tycostream, and the gateway at /graphql, and a container that connects to both databases to show
-// what Radius hands over.
+// The app as Radius sees it: what it needs, with each environment deciding how it's made. Postgres
+// and Materialize, each with its schema, Restate with the handlers, the simulator, tycostream, and
+// the gateway at /graphql.
 extension radius
 extension postgreSqlSchemas
 extension materializeDatabases
@@ -348,34 +347,5 @@ resource graphql 'Radius.Compute/routes@2025-08-01-preview' = {
         }
       }
     ]
-  }
-}
-
-// Prints what the connections give it, then waits until Postgres and Materialize answer there
-resource check 'Radius.Compute/containers@2025-08-01-preview' = {
-  name: 'check'
-  properties: {
-    environment: environment
-    application: app.id
-    containers: {
-      check: {
-        image: 'ghcr.io/cloudnative-pg/postgresql:19.0-202612140810-system-trixie'
-        command: [
-          'sh'
-          '-c'
-        ]
-        args: [
-          'env | grep ^CONNECTION_ | sort; until pg_isready -h "$CONNECTION_POSTGRES_HOST" -p "$CONNECTION_POSTGRES_PORT"; do sleep 2; done; psql -h "$CONNECTION_MATERIALIZE_HOST" -p "$CONNECTION_MATERIALIZE_PORT" -U "$CONNECTION_MATERIALIZE_USERNAME" "$CONNECTION_MATERIALIZE_DATABASE" -Atc "SELECT mz_version()"; sleep infinity'
-        ]
-      }
-    }
-    connections: {
-      postgres: {
-        source: postgres.id
-      }
-      materialize: {
-        source: materialize.id
-      }
-    }
   }
 }
