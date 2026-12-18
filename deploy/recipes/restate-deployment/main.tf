@@ -1,6 +1,6 @@
 # Radius's recipe for handlers on Kubernetes: a RestateDeployment for Restate's operator, which runs
 # them, and registers them with the Restate cluster they connect to. The handlers get each
-# connection's values as environment variables, by the rule of Radius's containers recipe.
+# connection's values and secrets as environment variables, by the rule of Radius's containers recipe.
 terraform {
   required_providers {
     kubernetes = {
@@ -29,7 +29,8 @@ locals {
   # As Radius's containers recipe does: each connection's scalar values, at its top level and in its
   # properties, as CONNECTION_<NAME>_<PROPERTY>. Radius leaves out a value its type marks sensitive,
   # such as Postgres's password.
-  left_out = ["recipe", "secrets", "status", "provisioningState", "properties", "secretName"]
+  secrets_type = "Radius.Security/secrets"
+  left_out     = ["recipe", "secrets", "status", "provisioningState", "properties", "secretName"]
   env = flatten([
     for connection_name, connection in local.connections : [
       for property, value in merge(connection, connection.properties) : {
@@ -37,7 +38,16 @@ locals {
         value = tostring(value)
       }
       if !contains(local.left_out, property) && value != null && can(tostring(value))
-    ]
+    ] if connection.type != local.secrets_type
+  ])
+  # And each key of a secret they connect to, from the Kubernetes Secret named after it
+  secret_env = flatten([
+    for connection_name, connection in local.connections : [
+      for key, _ in connection.properties.data : {
+        name      = upper("CONNECTION_${connection_name}_${key}")
+        valueFrom = { secretKeyRef = { name = connection.name, key = key } }
+      }
+    ] if connection.type == local.secrets_type
   ])
 }
 
@@ -56,7 +66,7 @@ resource "kubernetes_manifest" "deployment" {
             name  = local.name
             image = local.image
             ports = [{ name = "restate", containerPort = local.port }]
-            env   = local.env
+            env   = concat(local.env, local.secret_env)
           }]
         }
       }

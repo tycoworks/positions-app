@@ -8,10 +8,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-mz() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${DATABASE_HOST:-localhost}" -p "${DATABASE_PORT:-6875}" -U "${DATABASE_USER:-materialize}" "${DATABASE_NAME:-materialize}" "$@"; }
+mz() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${CONNECTION_MATERIALIZE_HOST:-localhost}" -p "${CONNECTION_MATERIALIZE_PORT:-6875}" -U "${CONNECTION_MATERIALIZE_USERNAME:-materialize}" "${CONNECTION_MATERIALIZE_DATABASE:-materialize}" "$@"; }
 # Materialize's system user, on its internal port. Only it can change system settings.
-system() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${DATABASE_HOST:-localhost}" -p "${DATABASE_SYSTEM_PORT:-6877}" -U mz_system materialize "$@"; }
-record() { PGPASSWORD="${RECORD_PASSWORD:-postgres}" PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${RECORD_HOST:-localhost}" -p "${RECORD_PORT:-5432}" -U "${RECORD_USER:-postgres}" "${RECORD_NAME:-postgres}" "$@"; }
+system() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${CONNECTION_MATERIALIZE_HOST:-localhost}" -p "${DATABASE_SYSTEM_PORT:-6877}" -U mz_system materialize "$@"; }
+record() { PGPASSWORD="${CONNECTION_POSTGRES_LOGIN_PASSWORD:-postgres}" PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${CONNECTION_POSTGRES_HOST:-localhost}" -p "${CONNECTION_POSTGRES_PORT:-5432}" -U "${CONNECTION_POSTGRES_USERNAME:-postgres}" "${CONNECTION_POSTGRES_DATABASE:-postgres}" "$@"; }
 
 symbols=(AAPL GOOG MSFT)
 prices=(201.00 170.00 460.00)
@@ -23,13 +23,13 @@ setup() {
   if [ -n "$(record -tA -c "SELECT 1 FROM pg_tables WHERE tablename = 'trades'")" ]; then
     echo "tables already created"
   else
-    record -v record_name="${RECORD_NAME:-postgres}" -v source_user="${SOURCE_USER:-postgres}" -f /model/tables.sql
+    record -v record_name="${CONNECTION_POSTGRES_DATABASE:-postgres}" -v source_user="${SOURCE_USER:-postgres}" -f /model/tables.sql
     echo "tables created"
   fi
   if [ -n "$(mz -tA -c "SELECT 1 FROM mz_materialized_views WHERE name = 'positions'")" ]; then
     echo "views already created"
   else
-    mz -v record_host="${RECORD_HOST:-localhost}" -v record_port="${RECORD_PORT:-5432}" -v record_name="${RECORD_NAME:-postgres}" \
+    mz -v record_host="${CONNECTION_POSTGRES_HOST:-localhost}" -v record_port="${CONNECTION_POSTGRES_PORT:-5432}" -v record_name="${CONNECTION_POSTGRES_DATABASE:-postgres}" \
       -v source_user="${SOURCE_USER:-postgres}" -v source_password="${SOURCE_PASSWORD:-postgres}" -f /model/views.sql
     echo "views created"
   fi

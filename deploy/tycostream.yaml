@@ -1,5 +1,6 @@
 # tycostream. Serves the views in model/schema.yaml as GraphQL to the gateway: queries, and
-# subscriptions over SSE. It reads where Materialize is from the connections ConfigMap.
+# subscriptions over SSE. It reads where Materialize is from the connections ConfigMap, under its own
+# names.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,6 +23,14 @@ spec:
             - configMapRef:
                 name: connections
           env:
+            - name: DATABASE_HOST
+              value: $(CONNECTION_MATERIALIZE_HOST)
+            - name: DATABASE_PORT
+              value: $(CONNECTION_MATERIALIZE_PORT)
+            - name: DATABASE_USER
+              value: $(CONNECTION_MATERIALIZE_USERNAME)
+            - name: DATABASE_NAME
+              value: $(CONNECTION_MATERIALIZE_DATABASE)
             - name: GRAPHQL_PORT
               value: "4000"
             - name: SCHEMA_PATH

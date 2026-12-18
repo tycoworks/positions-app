@@ -1,20 +1,20 @@
 name: positions-app
 
-# Where the database is. Everything that connects to Materialize takes these.
+# Where the database is, by the names Radius gives whatever connects to Materialize. The app's parts
+# take these, and tycostream takes its own.
 x-database: &database
-  DATABASE_HOST: materialized
-  DATABASE_PORT: 6875
-  DATABASE_USER: materialize
-  DATABASE_PASSWORD: materialize
-  DATABASE_NAME: materialize
+  CONNECTION_MATERIALIZE_HOST: materialized
+  CONNECTION_MATERIALIZE_PORT: 6875
+  CONNECTION_MATERIALIZE_USERNAME: materialize
+  CONNECTION_MATERIALIZE_DATABASE: materialize
 
 # Where the record is: the tables, in Postgres. Everything that writes them takes these.
 x-record: &record
-  RECORD_HOST: postgres
-  RECORD_PORT: 5432
-  RECORD_USER: postgres
-  RECORD_PASSWORD: postgres
-  RECORD_NAME: postgres
+  CONNECTION_POSTGRES_HOST: postgres
+  CONNECTION_POSTGRES_PORT: 5432
+  CONNECTION_POSTGRES_USERNAME: postgres
+  CONNECTION_POSTGRES_LOGIN_PASSWORD: postgres
+  CONNECTION_POSTGRES_DATABASE: postgres
 
 services:
   # Holds the record. Materialize reads every change to its tables through logical replication.
@@ -81,7 +81,11 @@ services:
   tycostream:
     image: ghcr.io/tycoworks/tycostream:v0.6.1
     environment:
-      <<: *database
+      DATABASE_HOST: materialized
+      DATABASE_PORT: 6875
+      DATABASE_USER: materialize
+      DATABASE_PASSWORD: materialize
+      DATABASE_NAME: materialize
       GRAPHQL_PORT: 4000
       GRAPHQL_UI: "true"
       SCHEMA_PATH: ./schema.yaml
@@ -164,10 +168,6 @@ services:
     user: root   # to open Docker's socket
     environment:
       <<: [*database, *record]
-      # The function reads the views with real-time recency: each read waits until Materialize has every
-      # change Postgres had when it was sent, so a read straight after a write sees it. It takes about a
-      # second. data.sh setup lets Materialize do it.
-      DATABASE_OPTIONS: -c real_time_recency=true
       TYCOSTREAM_URL: http://tycostream:4000/graphql
       FLOCI_HOSTNAME: floci
       FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: positions-app_default   # so the function reaches the others

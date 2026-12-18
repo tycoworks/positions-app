@@ -7,8 +7,8 @@ types:
     description: |
       Handlers from one container image, which listen on 9080, registered with the restateClusters
       they connect to. Each change is a new version: Restate sends new work to it, and lets the old one
-      finish what it started. As with Radius's containers, the handlers get each connection's values
-      as CONNECTION_<NAME>_<PROPERTY>.
+      finish what it started. As with Radius's containers, the handlers get each connection's values,
+      and each key of a secret they connect to, as CONNECTION_<NAME>_<PROPERTY>.
     apiVersions:
       '2026-12-17-preview':
         schema:

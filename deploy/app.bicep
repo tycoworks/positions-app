@@ -34,6 +34,21 @@ resource postgres 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
   }
 }
 
+// Postgres's connection leaves out the password, so the handlers take it from here, as Radius's docs
+// say to
+resource postgresLogin 'Radius.Security/secrets@2025-08-01-preview' = {
+  name: 'postgres-login'
+  properties: {
+    environment: environment
+    application: app.id
+    data: {
+      password: {
+        value: password
+      }
+    }
+  }
+}
+
 resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = {
   name: 'materialize'
   properties: {
@@ -63,6 +78,9 @@ resource backend 'Tycoworks.Compute/restateDeployments@2026-12-17-preview' = {
       }
       postgres: {
         source: postgres.id
+      }
+      postgres_login: {
+        source: postgresLogin.id
       }
       materialize: {
         source: materialize.id

@@ -1,18 +1,19 @@
-# Where the database and the record are. Every part that connects to Materialize or Postgres takes
-# these, so pointing them at instances the stack didn't create changes nothing else. The logins to
-# Postgres are in Secrets that up.sh makes: record for the app, and source for Materialize.
+# Where the database and the record are, by the names Radius gives whatever connects to them. Every
+# part that connects to Materialize or Postgres takes these, so pointing them at instances the stack
+# didn't create changes nothing else. tycostream maps them to its own names. The logins to Postgres
+# are in Secrets that up.sh makes: record for the app, and source for Materialize.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: connections
 data:
   # Materialize, which serves the views. The system port is for setup alone.
-  DATABASE_HOST: materialized
-  DATABASE_PORT: "6875"
+  CONNECTION_MATERIALIZE_HOST: materialized
+  CONNECTION_MATERIALIZE_PORT: "6875"
   DATABASE_SYSTEM_PORT: "6877"
-  DATABASE_USER: materialize
-  DATABASE_NAME: materialize
+  CONNECTION_MATERIALIZE_USERNAME: materialize
+  CONNECTION_MATERIALIZE_DATABASE: materialize
   # Postgres, which holds the record
-  RECORD_HOST: postgres-rw
-  RECORD_PORT: "5432"
-  RECORD_NAME: app
+  CONNECTION_POSTGRES_HOST: postgres-rw
+  CONNECTION_POSTGRES_PORT: "5432"
+  CONNECTION_POSTGRES_DATABASE: app

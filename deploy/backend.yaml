@@ -27,17 +27,13 @@ spec:
             - configMapRef:
                 name: connections
           env:
-            - name: RECORD_USER
+            - name: CONNECTION_POSTGRES_USERNAME
               valueFrom:
                 secretKeyRef:
                   name: record
                   key: username
-            - name: RECORD_PASSWORD
+            - name: CONNECTION_POSTGRES_LOGIN_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: record
                   key: password
-            # The handlers read the views with real-time recency: each read waits until Materialize has
-            # every change Postgres had when it was sent, so a read straight after a write sees it
-            - name: DATABASE_OPTIONS
-              value: -c real_time_recency=true

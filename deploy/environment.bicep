@@ -20,6 +20,10 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
   name: 'kubernetes'
   properties: {
     recipes: {
+      'Radius.Security/secrets': {
+        kind: 'terraform'
+        source: '${contrib}//Security/secrets/recipes/kubernetes/terraform?ref=${contribCommit}'
+      }
       'Radius.Compute/containers': {
         kind: 'terraform'
         source: '${contrib}//Compute/containers/recipes/kubernetes/terraform?ref=${contribCommit}'
