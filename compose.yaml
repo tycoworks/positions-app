@@ -57,7 +57,7 @@ services:
       SOURCE_PASSWORD: postgres
     volumes:
       - ./model:/model:ro
-      - ./data.sh:/data.sh:ro
+      - ./simulator/data.sh:/data.sh:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,7 +71,7 @@ services:
     environment:
       <<: [*database, *record]
     volumes:
-      - ./data.sh:/data.sh:ro
+      - ./simulator/data.sh:/data.sh:ro
     depends_on:
       setup:
         condition: service_completed_successfully

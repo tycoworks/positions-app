@@ -1,6 +1,6 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres and Materialize, each with its schema, Restate with the handlers, and a container that
-// connects to both databases to show what Radius hands over.
+// Postgres and Materialize, each with its schema, Restate with the handlers, the simulator, and a
+// container that connects to both databases to show what Radius hands over.
 extension radius
 extension postgreSqlSchemas
 extension materializeDatabases
@@ -27,6 +27,9 @@ param postgresSchemaImage string
 
 @description('The image that makes Materialize\'s source and views with dbt, which up.sh builds')
 param materializeSchemaImage string
+
+@description('The simulator\'s image, which up.sh builds')
+param simulatorImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
   name: 'positions-app'
@@ -178,6 +181,35 @@ resource backend 'Tycoworks.Compute/restateDeployments@2026-12-17-preview' = {
       }
     }
   }
+}
+
+// Simulated prices, written to Postgres (data.sh prices), in place of a price feed. It starts from
+// the latest prices in Materialize's views, so it waits for them.
+resource simulator 'Radius.Compute/containers@2025-08-01-preview' = {
+  name: 'simulator'
+  properties: {
+    environment: environment
+    application: app.id
+    containers: {
+      simulator: {
+        image: simulatorImage
+      }
+    }
+    connections: {
+      postgres: {
+        source: postgres.id
+      }
+      postgres_login: {
+        source: postgresLogin.id
+      }
+      materialize: {
+        source: materialize.id
+      }
+    }
+  }
+  dependsOn: [
+    materializeSchema
+  ]
 }
 
 // Prints what the connections give it, then waits until Postgres and Materialize answer there
