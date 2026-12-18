@@ -74,20 +74,22 @@ k wait --for=condition=complete job/setup --timeout="$WAIT" || { k logs job/setu
 k apply -f simulator.yaml
 k rollout status deployment/simulator --timeout="$WAIT"
 
-# Builds an image from backend/Dockerfile, at the target given if any, and loads it into the cluster.
-# It's tagged with its ID, so a change to the code is a change to the pods. Without provenance, which
-# records when it was built, the same code gives the same ID. Prints the image's name.
+# Builds an image, named by the first argument, with docker build's arguments after it, and loads it
+# into the cluster. It's tagged with its ID, so a change to the code is a change to the pods. Without
+# provenance, which records when it was built, the same code gives the same ID. Prints the image's
+# name.
 build() {
-  local id image
-  id=$(docker build -q --provenance=false ${2:+--target "$2"} -f ../backend/Dockerfile ..)
-  image="$1:$(echo "${id#sha256:}" | cut -c1-12)"
+  local name=$1 id image
+  shift
+  id=$(docker build -q --provenance=false "$@")
+  image="$name:$(echo "${id#sha256:}" | cut -c1-12)"
   docker tag "$id" "$image"
   kind load docker-image "$image" --name "$CLUSTER" >&2
   echo "$image"
 }
 
 # The handlers' image
-image=$(build positions-app-backend)
+image=$(build positions-app-backend -f ../backend/Dockerfile ..)
 sed "s|image: positions-app-backend$|image: $image|" backend.yaml | k apply -f -
 k wait --for=condition=Ready restatedeployment/backend --timeout="$WAIT"
 
@@ -119,12 +121,15 @@ for type in types/*.yaml; do
   out=$(rad bicep publish-extension --from-file "$type" --target "${type%.yaml}.tgz" --force 2>&1) || { echo "$out" >&2; exit 1; }
 done
 rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
-# The image that applies the migrations for Postgres's schema
-postgres_schema_image=$(build positions-app-postgres-schema postgres-schema)
+# The images that make Postgres's schema and Materialize's
+postgres_schema_image=$(build positions-app-postgres-schema --target postgres-schema \
+  -f ../backend/Dockerfile ..)
+materialize_schema_image=$(build positions-app-materialize-schema ../model/views)
 rad deploy app.bicep --environment "$ENVIRONMENT" \
   -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" \
   -p sourcePassword="$(k get secret source -o jsonpath='{.data.password}' | base64 -d)" \
-  -p backendImage="$image" -p postgresSchemaImage="$postgres_schema_image"
+  -p backendImage="$image" -p postgresSchemaImage="$postgres_schema_image" \
+  -p materializeSchemaImage="$materialize_schema_image"
 
 # Colima forwards the port to this machine a moment after the cluster starts
 for _ in $(seq 30); do curl -sf -o /dev/null "$GATEWAY/readiness" && break; sleep 1; done

@@ -1,9 +1,10 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres and its schema, Materialize, Restate with the handlers, and a container that connects to
-// both databases to show what Radius hands over.
+// Postgres and Materialize, each with its schema, Restate with the handlers, and a container that
+// connects to both databases to show what Radius hands over.
 extension radius
 extension postgreSqlSchemas
 extension materializeDatabases
+extension materializeSchemas
 extension restateClusters
 extension restateDeployments
 
@@ -23,6 +24,9 @@ param backendImage string
 
 @description('The image that applies the migrations for Postgres\'s schema, which up.sh builds')
 param postgresSchemaImage string
+
+@description('The image that makes Materialize\'s source and views with dbt, which up.sh builds')
+param materializeSchemaImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
   name: 'positions-app'
@@ -123,6 +127,25 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
       }
     }
   }
+}
+
+// Materialize's source and views, from the dbt project in model/views. The source reads the
+// publication Postgres's schema makes, so it waits for that.
+resource materializeSchema 'Tycoworks.Data/materializeSchemas@2026-12-17-preview' = {
+  name: 'materialize-schema'
+  properties: {
+    environment: environment
+    application: app.id
+    image: materializeSchemaImage
+    connections: {
+      materialize: {
+        source: materialize.id
+      }
+    }
+  }
+  dependsOn: [
+    postgresSchema
+  ]
 }
 
 resource restate 'Tycoworks.Compute/restateClusters@2026-12-17-preview' = {

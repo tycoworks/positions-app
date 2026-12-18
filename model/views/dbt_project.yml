@@ -1,0 +1,9 @@
+# Materialize's source and views, which dbt makes from the files in models, each a SELECT, in the
+# order their references give. Every model is a materialized view unless it says otherwise.
+name: positions
+version: "1.0.0"
+profile: positions
+
+models:
+  positions:
+    +materialized: materialized_view

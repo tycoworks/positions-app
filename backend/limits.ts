@@ -40,7 +40,7 @@ export const limits = restate.object({
   },
 });
 
-// The limit_checks view, as model/views.sql defines it
+// The limit_checks view, as model/views/models/limit_checks.sql defines it
 const limitChecks = pgMaterializedView("limit_checks", {
   id: text("id").notNull(),
   fits: boolean("fits").notNull(),
