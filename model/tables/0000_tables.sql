@@ -1,5 +1,7 @@
 -- The record: the tables the views read, in Postgres, with some fake data. Materialize reads every
--- change to them through the publication at the foot of the file.
+-- change to them through the publication at the foot of the file. It's the first migration, which
+-- drizzle-kit applies (backend/drizzle.config.ts), and each change to the tables is a new one
+-- beside it.
 
 CREATE TABLE instruments (
   id integer PRIMARY KEY,
@@ -57,7 +59,3 @@ ALTER TABLE trades REPLICA IDENTITY FULL;
 ALTER TABLE limit_rules REPLICA IDENTITY FULL;
 ALTER TABLE market_data REPLICA IDENTITY FULL;
 CREATE PUBLICATION record FOR TABLE instruments, trades, limit_rules, market_data;
-
--- Materialize's login reads these tables and nothing else. data.sh passes its name, and the database's.
-GRANT CONNECT ON DATABASE :"record_name" TO :"source_user";
-GRANT SELECT ON instruments, trades, limit_rules, market_data TO :"source_user";

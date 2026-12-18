@@ -40,6 +40,8 @@ spec:
           volumeMounts:
             - name: model
               mountPath: /model
+            - name: tables
+              mountPath: /model/tables
             - name: data-sh
               mountPath: /data.sh
               subPath: data.sh
@@ -47,6 +49,9 @@ spec:
         - name: model
           configMap:
             name: model
+        - name: tables
+          configMap:
+            name: tables
         - name: data-sh
           configMap:
             name: data-sh

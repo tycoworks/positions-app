@@ -32,6 +32,10 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
         kind: 'terraform'
         source: '${recipes}/postgres.tgz'
       }
+      'Tycoworks.Data/postgreSqlSchemas': {
+        kind: 'terraform'
+        source: '${recipes}/postgres-schema.tgz'
+      }
       'Tycoworks.Data/materializeDatabases': {
         kind: 'terraform'
         source: '${recipes}/materialize.tgz'

@@ -1,7 +1,8 @@
 // The app as Radius sees it: what it needs, with each environment deciding how it's made. So far,
-// Postgres, Materialize, Restate with the handlers, and a container that connects to both databases
-// to show what Radius hands over.
+// Postgres and its schema, Materialize, Restate with the handlers, and a container that connects to
+// both databases to show what Radius hands over.
 extension radius
+extension postgreSqlSchemas
 extension materializeDatabases
 extension restateClusters
 extension restateDeployments
@@ -15,6 +16,9 @@ param password string
 
 @description('The handlers\' image, which up.sh builds')
 param backendImage string
+
+@description('The image that applies the migrations for Postgres\'s schema, which up.sh builds')
+param postgresSchemaImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
   name: 'positions-app'
@@ -44,6 +48,25 @@ resource postgresLogin 'Radius.Security/secrets@2025-08-01-preview' = {
     data: {
       password: {
         value: password
+      }
+    }
+  }
+}
+
+// Postgres's schema, from the migrations in model/tables. The image applies the ones Postgres hasn't
+// had yet.
+resource postgresSchema 'Tycoworks.Data/postgreSqlSchemas@2026-12-17-preview' = {
+  name: 'postgres-schema'
+  properties: {
+    environment: environment
+    application: app.id
+    image: postgresSchemaImage
+    connections: {
+      postgres: {
+        source: postgres.id
+      }
+      postgres_login: {
+        source: postgresLogin.id
       }
     }
   }

@@ -21,7 +21,8 @@ locals {
   image       = var.context.resource.properties.image
   labels      = { app = local.name }
   port        = 9080   # where Restate's operator looks for handlers
-  connections = var.context.resource.connections
+  # Radius gives no connections when it deletes the resource, as its containers recipe allows for
+  connections = try(var.context.resource.connections, {})
 
   # The Restate cluster among the connections, which the handlers register with
   clusters = [for connection in local.connections : connection.properties.cluster if connection.type == "Tycoworks.Compute/restateClusters"]

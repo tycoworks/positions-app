@@ -145,7 +145,7 @@ export const tradesMutations = restate.service({
 });
 
 // The trades table, in the record, and the limits view that gives an instrument its latest price, as
-// model/tables.sql and model/views.sql define them. In a firm, these writes would go to whatever owns
+// model/tables and model/views.sql define them. In a firm, these writes would go to whatever owns
 // its trades.
 const tradeStatus = pgEnum("trade_status", TradeStatus);
 const tradesTable = pgTable("trades", {

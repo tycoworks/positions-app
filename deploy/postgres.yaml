@@ -18,8 +18,8 @@ spec:
       secret:
         name: record
 ---
-# Materialize's login. It can read changes through replication, and tables.sql lets it read the
-# tables, and nothing else. Its password is in the Secret called source, which up.sh makes.
+# Materialize's login. It can read changes through replication, and setup lets it read the tables,
+# and nothing else. Its password is in the Secret called source, which up.sh makes.
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:

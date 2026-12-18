@@ -2,7 +2,7 @@
 # Simulated prices, in place of a price feed. Trades are booked from the page. compose.yaml runs it
 # inside the stack:
 #
-#   data.sh setup         allow real-time recency, and run model/tables.sql in Postgres and
+#   data.sh setup         allow real-time recency, and run model/tables' migrations in Postgres and
 #                         model/views.sql in Materialize, unless each has run already
 #   data.sh prices [secs] every secs (default 0.5), a price for each symbol, written to Postgres
 set -euo pipefail
@@ -23,7 +23,13 @@ setup() {
   if [ -n "$(record -tA -c "SELECT 1 FROM pg_tables WHERE tablename = 'trades'")" ]; then
     echo "tables already created"
   else
-    record -v record_name="${CONNECTION_POSTGRES_DATABASE:-postgres}" -v source_user="${SOURCE_USER:-postgres}" -f /model/tables.sql
+    # The migrations drizzle-kit applies through Radius, run in order with psql until Compose goes
+    for migration in /model/tables/*.sql; do record -f "$migration"; done
+    # Materialize's login reads these tables and nothing else
+    record -v record_name="${CONNECTION_POSTGRES_DATABASE:-postgres}" -v source_user="${SOURCE_USER:-postgres}" <<'SQL'
+GRANT CONNECT ON DATABASE :"record_name" TO :"source_user";
+GRANT SELECT ON instruments, trades, limit_rules, market_data TO :"source_user";
+SQL
     echo "tables created"
   fi
   if [ -n "$(mz -tA -c "SELECT 1 FROM mz_materialized_views WHERE name = 'positions'")" ]; then

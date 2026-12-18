@@ -29,7 +29,7 @@ const UPDATE_TRADE = `
     update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
   }
 `;
-// The limits each instrument has in model/tables.sql
+// The limits each instrument has in model/tables
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
 

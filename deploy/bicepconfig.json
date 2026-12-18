@@ -1,6 +1,7 @@
 {
   "extensions": {
     "radius": "br:ghcr.io/radius-project/bicep-types-radius:0.63.0",
+    "postgreSqlSchemas": "types/postgreSqlSchemas.tgz",
     "materializeDatabases": "types/materializeDatabases.tgz",
     "restateClusters": "types/restateClusters.tgz",
     "restateDeployments": "types/restateDeployments.tgz"

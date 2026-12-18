@@ -1,4 +1,4 @@
--- Materialize reads the tables from Postgres (tables.sql) through logical replication, as a table
+-- Materialize reads the tables from Postgres (model/tables) through logical replication, as a table
 -- of the same name for each. data.sh passes Postgres's address, and the login the source reads with.
 CREATE SECRET source_password AS :'source_password';
 CREATE CONNECTION postgres TO POSTGRES (
