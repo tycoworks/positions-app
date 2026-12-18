@@ -3,11 +3,19 @@
 # That's on a volume, so a pod that's started again keeps the source and views. Materialize's docs
 # say the Emulator is for testing and evaluation, not production, and its operator needs a license
 # key.
+#
+# Then, through Materialize's own Terraform provider, it sets the resource's serverSettings, and
+# makes a connection to the Postgres the resource connects to, which logs in with the connected
+# secret. The app's source, which says what Materialize reads through it, comes with the views.
 terraform {
   required_providers {
     kubernetes = {
       source  = "hashicorp/kubernetes"
       version = ">= 2.37.1"
+    }
+    materialize = {
+      source  = "MaterializeInc/materialize"
+      version = ">= 0.11.16"
     }
   }
 }
@@ -26,6 +34,44 @@ locals {
   username  = "materialize"
   # SQL for apps, the system port for settings only mz_system can change, and the console
   ports = { sql = 6875, system = 6877, console = 6874 }
+  host  = "${local.name}.${local.namespace}.svc.cluster.local"
+
+  settings = try(var.context.resource.properties.serverSettings, {})
+
+  # The Postgres it reads from, and the secret it logs in with. Radius gives no connections when it
+  # deletes the resource.
+  connections   = try(var.context.resource.connections, {})
+  postgres_name = one([
+    for name, connection in local.connections : name
+    if connection.type == "Radius.Data/postgreSqlDatabases"
+  ])
+  postgres = try(local.connections[local.postgres_name].properties, null)
+  login_secret = one([
+    for connection in local.connections : connection.name
+    if connection.type == "Radius.Security/secrets"
+  ])
+  reads         = local.postgres != null && local.login_secret != null ? 1 : 0
+}
+
+# Materialize's own login, and mz_system on its system port for the settings. The Emulator asks
+# neither for a password. The provider connects only when it first runs SQL, after the pod is ready.
+provider "materialize" {
+  host     = local.host
+  port     = local.ports.sql
+  username = local.username
+  database = local.database
+  password = ""
+  sslmode  = "disable"
+}
+
+provider "materialize" {
+  alias    = "system"
+  host     = local.host
+  port     = local.ports.system
+  username = "mz_system"
+  database = local.database
+  password = ""
+  sslmode  = "disable"
 }
 
 # Radius waits until the pod is ready, which is when Materialize answers SQL
@@ -117,10 +163,51 @@ resource "kubernetes_service" "materialize" {
   }
 }
 
+resource "materialize_system_parameter" "settings" {
+  provider   = materialize.system
+  for_each   = local.settings
+  name       = each.key
+  value      = each.value
+  depends_on = [kubernetes_stateful_set.materialize, kubernetes_service.materialize]
+}
+
+# The login, from the Kubernetes Secret Radius makes for the secret resource
+data "kubernetes_secret_v1" "login" {
+  count = local.reads
+  metadata {
+    name      = local.login_secret
+    namespace = local.namespace
+  }
+}
+
+resource "materialize_secret" "postgres_password" {
+  count      = local.reads
+  name       = "${local.postgres_name}_password"
+  value      = data.kubernetes_secret_v1.login[0].data["password"]
+  depends_on = [kubernetes_stateful_set.materialize, kubernetes_service.materialize]
+}
+
+# Materialize checks it can log in before it keeps the connection
+resource "materialize_connection_postgres" "postgres" {
+  count    = local.reads
+  name     = local.postgres_name
+  host     = local.postgres.host
+  port     = local.postgres.port
+  database = local.postgres.database
+  user {
+    text = data.kubernetes_secret_v1.login[0].data["username"]
+  }
+  password {
+    name = materialize_secret.postgres_password[0].name
+  }
+  ssl_mode = "disable"
+  validate = true
+}
+
 output "result" {
   value = {
     values = {
-      host     = "${local.name}.${local.namespace}.svc.cluster.local"
+      host     = local.host
       port     = local.ports.sql
       database = local.database
       username = local.username

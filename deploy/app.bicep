@@ -14,6 +14,10 @@ param environment string
 @secure()
 param password string
 
+@description('Materialize\'s password on Postgres, which up.sh keeps in the source Secret')
+@secure()
+param sourcePassword string
+
 @description('The handlers\' image, which up.sh builds')
 param backendImage string
 
@@ -32,9 +36,37 @@ resource postgres 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
   properties: {
     environment: environment
     application: app.id
-    database: 'app'
-    username: 'app'
+    database: database
+    username: appUser
     password: password
+    // Materialize's login, which can read every table and its changes, and change nothing. Radius
+    // runs initSql once, when it creates the database.
+    initSql: join([
+      'CREATE ROLE ${sourceUser} LOGIN REPLICATION PASSWORD \'${sourcePassword}\';'
+      'GRANT CONNECT ON DATABASE ${database} TO ${sourceUser};'
+      'GRANT pg_read_all_data TO ${sourceUser};'
+    ], '\n')
+  }
+}
+
+var database = 'app'
+var appUser = 'app'
+var sourceUser = 'materialize'
+
+// The same login, for Materialize to log in with
+resource sourceLogin 'Radius.Security/secrets@2025-08-01-preview' = {
+  name: 'source-login'
+  properties: {
+    environment: environment
+    application: app.id
+    data: {
+      username: {
+        value: sourceUser
+      }
+      password: {
+        value: sourcePassword
+      }
+    }
   }
 }
 
@@ -72,11 +104,24 @@ resource postgresSchema 'Tycoworks.Data/postgreSqlSchemas@2026-12-17-preview' = 
   }
 }
 
+// Reads Postgres's changes through a connection named postgres. The handlers read its views with
+// real-time recency, which Materialize allows only with that setting on.
 resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = {
   name: 'materialize'
   properties: {
     environment: environment
     application: app.id
+    serverSettings: {
+      allow_real_time_recency: 'true'
+    }
+    connections: {
+      postgres: {
+        source: postgres.id
+      }
+      source_login: {
+        source: sourceLogin.id
+      }
+    }
   }
 }
 

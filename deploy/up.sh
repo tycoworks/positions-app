@@ -122,8 +122,9 @@ rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
 # The image that applies the migrations for Postgres's schema
 postgres_schema_image=$(build positions-app-postgres-schema postgres-schema)
 rad deploy app.bicep --environment "$ENVIRONMENT" \
-  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" -p backendImage="$image" \
-  -p postgresSchemaImage="$postgres_schema_image"
+  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" \
+  -p sourcePassword="$(k get secret source -o jsonpath='{.data.password}' | base64 -d)" \
+  -p backendImage="$image" -p postgresSchemaImage="$postgres_schema_image"
 
 # Colima forwards the port to this machine a moment after the cluster starts
 for _ in $(seq 30); do curl -sf -o /dev/null "$GATEWAY/readiness" && break; sleep 1; done
