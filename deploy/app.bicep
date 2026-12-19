@@ -267,6 +267,7 @@ resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
     connections: {
       materialize: {
         source: materialize.id
+        disableDefaultEnvVars: true
       }
     }
   }
@@ -278,9 +279,7 @@ resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
 // Where tycostream and Hive Gateway listen
 var graphqlPort = 4000
 
-// Hive Gateway, which serves one GraphQL endpoint for the page. Radius gives what connects to a
-// container no address, so tycostream's is built from the Service name Radius's containers recipe
-// gives it.
+// Hive Gateway, which serves one GraphQL endpoint for the page
 resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
   name: 'gateway'
   properties: {
@@ -296,7 +295,7 @@ resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
         }
         env: {
           VIEWS_URL: {
-            value: 'http://${tycostream.name}-tycostream:${graphqlPort}/graphql'
+            value: 'http://${tycostream.properties.hosts.tycostream}:${graphqlPort}/graphql'
           }
           TRADES_MUTATIONS_URL: {
             value: 'http://${restate.properties.host}:${restate.properties.port}'
@@ -314,6 +313,7 @@ resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
     connections: {
       tycostream: {
         source: tycostream.id
+        disableDefaultEnvVars: true
       }
       restate: {
         source: restate.id

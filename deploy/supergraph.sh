@@ -16,12 +16,12 @@ k() { kubectl --context "kind-$CLUSTER" "$@"; }
 # One of the gateway's environment variables
 gateway() { k --namespace "$NAMESPACE" get deployment gateway -o jsonpath="{.spec.template.spec.containers[0].env[?(@.name=='$1')].value}"; }
 
-# tycostream's Service, port, and path, from http://<service>:<port>/<path>
+# tycostream's Service, port, and path, from http://<service>.<namespace>:<port>/<path>
 views=$(gateway VIEWS_URL)
 address=${views#http://}
 views_path=/${address#*/}
 address=${address%%/*}
-views_service=${address%%:*}
+views_service=${address%%[.:]*}
 views_port=${address##*:}
 # Restate's Service and namespace, from <service>.<namespace>.svc.cluster.local
 restate_host=$(gateway CONNECTION_RESTATE_HOST)
