@@ -31,22 +31,22 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
       'Radius.Compute/routes': {
         kind: 'terraform'
         source: '${recipes}//routes'
+        // A subscription is one response that stays open, which a request timeout would end
+        parameters: {
+          request_timeout: '0s'
+        }
       }
       'Radius.Data/postgreSqlDatabases': {
         kind: 'terraform'
         source: '${recipes}//postgres'
       }
-      'Tycoworks.Data/postgreSqlSchemas': {
+      'Tycoworks.Data/schemas': {
         kind: 'terraform'
         source: '${recipes}//schema'
       }
       'Tycoworks.Data/materializeDatabases': {
         kind: 'terraform'
         source: '${recipes}//materialize'
-      }
-      'Tycoworks.Data/materializeSchemas': {
-        kind: 'terraform'
-        source: '${recipes}//schema'
       }
       'Tycoworks.Compute/restateClusters': {
         kind: 'terraform'

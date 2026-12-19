@@ -39,7 +39,7 @@ spec:
     - port: 80
 ---
 # Lets Radius's recipes make the operators' resources, and Jobs. Radius runs Terraform as its
-# dynamic-rp service account, whose role covers neither (radius-project/radius#14142).
+# dynamic-rp service account, whose role covers neither. radius-project/radius#14142 asks for Jobs.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

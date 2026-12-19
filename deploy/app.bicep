@@ -2,11 +2,8 @@
 // and Materialize, each with its schema, Restate with the handlers, the simulator, tycostream, and
 // the gateway at /graphql.
 extension radius
-extension postgreSqlSchemas
-extension materializeDatabases
-extension materializeSchemas
-extension restateClusters
-extension restateDeployments
+extension tycoworksData
+extension tycoworksCompute
 
 @description('The environment to deploy into')
 param environment string
@@ -100,7 +97,7 @@ resource postgresLogin 'Radius.Security/secrets@2025-08-01-preview' = {
   }
 }
 
-resource postgresSchema 'Tycoworks.Data/postgreSqlSchemas@2026-12-17-preview' = {
+resource postgresSchema 'Tycoworks.Data/schemas@2026-12-17-preview' = {
   name: 'postgres-schema'
   properties: {
     environment: environment
@@ -125,8 +122,8 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
     environment: environment
     application: app.id
     serverSettings: {
-      allow_real_time_recency: 'true'
-      default_timestamp_interval: '250ms'
+      allow_real_time_recency: 'on'
+      default_timestamp_interval: '250 ms'
     }
     connections: {
       postgres: {
@@ -140,7 +137,7 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
 }
 
 // Materialize's source reads Postgres's tables, so this waits for Postgres's schema.
-resource materializeSchema 'Tycoworks.Data/materializeSchemas@2026-12-17-preview' = {
+resource materializeSchema 'Tycoworks.Data/schemas@2026-12-17-preview' = {
   name: 'materialize-schema'
   properties: {
     environment: environment
