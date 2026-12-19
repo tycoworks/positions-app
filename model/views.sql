@@ -23,24 +23,38 @@ CREATE MATERIALIZED VIEW latest_market_data AS
   FROM market_data
   ORDER BY symbol, timestamp DESC;
 
+-- Each instrument's trades of each status, added up: the net quantity, the cost at the price each was
+-- requested at, and that cost split into buys and sells. Positions read the booked ones, the limits the
+-- pending ones, and the checks the requested ones.
+CREATE MATERIALIZED VIEW trade_aggregates AS
+  SELECT
+    instrument_id,
+    status,
+    SUM(quantity) AS quantity,
+    SUM(quantity * price) AS cost,
+    SUM(quantity * price) FILTER (WHERE quantity > 0) AS buys,
+    SUM(quantity * price) FILTER (WHERE quantity < 0) AS sells
+  FROM trades
+  GROUP BY instrument_id, status;
+
 CREATE MATERIALIZED VIEW positions AS
   SELECT
     i.id AS instrument_id,
     i.symbol,
-    SUM(t.quantity) AS net_position,
+    booked.quantity AS net_position,
     md.price AS latest_price,
-    SUM(t.quantity) * md.price AS market_value,
-    SUM(t.price * t.quantity) / NULLIF(SUM(t.quantity), 0) AS avg_cost_basis,
-    SUM(t.quantity) * md.price - SUM(t.price * t.quantity) AS theoretical_pnl
-  FROM trades AS t
-  JOIN instruments AS i ON i.id = t.instrument_id
+    booked.quantity * md.price AS market_value,
+    booked.cost / NULLIF(booked.quantity, 0) AS avg_cost_basis,
+    booked.quantity * md.price - booked.cost AS theoretical_pnl
+  FROM trade_aggregates AS booked
+  JOIN instruments AS i ON i.id = booked.instrument_id
   JOIN latest_market_data AS md ON md.symbol = i.symbol
-  WHERE t.status = 'Booked'
-  GROUP BY i.id, i.symbol, md.price;
+  WHERE booked.status = 'Booked';
 
 -- Each instrument's limits: the rules set for it, how much of its position limit is used, and what is
 -- left to buy and to sell. Booked trades count at the latest price, through the position's market
--- value. A requested or pending trade counts on its own side, at the price it was requested at.
+-- value. A pending trade counts on its own side, at the price it was requested at. A trade still being
+-- checked counts in its check.
 CREATE MATERIALIZED VIEW limits AS
   SELECT
     i.id AS instrument_id,
@@ -63,26 +77,22 @@ CREATE MATERIALIZED VIEW limits AS
   JOIN limit_rules AS l ON l.instrument_id = i.id
   JOIN latest_market_data AS md ON md.symbol = i.symbol
   LEFT JOIN positions AS p ON p.instrument_id = i.id
-  LEFT JOIN (
-    SELECT
-      instrument_id,
-      SUM(quantity * price) FILTER (WHERE quantity > 0) AS buys,
-      SUM(quantity * price) FILTER (WHERE quantity < 0) AS sells
-    FROM trades
-    WHERE status IN ('Requested', 'Pending')
-    GROUP BY instrument_id
-  ) AS pending ON pending.instrument_id = i.id;
+  LEFT JOIN trade_aggregates AS pending ON pending.instrument_id = i.id AND pending.status = 'Pending';
 
--- Each requested trade's check: whether its side of the limit holds with it counted, and whether it
--- needs approval.
+-- Each requested trade's check: whether its side of the limit holds with every requested trade counted
+-- on top of the limits, and whether it needs approval.
 CREATE MATERIALIZED VIEW limit_checks AS
   SELECT
     t.id,
-    CASE WHEN t.quantity > 0 THEN l.available_to_buy >= 0 ELSE l.available_to_sell >= 0 END AS fits,
+    CASE WHEN t.quantity > 0
+      THEN l.available_to_buy - requested.buys >= 0
+      ELSE l.available_to_sell + requested.sells >= 0
+    END AS fits,
     abs(t.quantity * t.price) > l.approval_over AS needs_approval,
     l.approval_wait_seconds
   FROM trades AS t
   JOIN limits AS l ON l.instrument_id = t.instrument_id
+  JOIN trade_aggregates AS requested ON requested.instrument_id = t.instrument_id AND requested.status = 'Requested'
   WHERE t.status = 'Requested';
 
 -- The trades that aren't booked: those being checked, those waiting for approval, and those turned
