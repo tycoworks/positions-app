@@ -1,5 +1,6 @@
 // Where Hive Gateway sends each subgraph, where it isn't where supergraph.graphql says, which names
-// Compose's services. On Radius, the gateway's image has this file, and app.bicep gives each address.
+// the forwarded ports supergraph.sh read the schemas through. The gateway's image has this file, and
+// app.bicep gives each address.
 const locations = { views: process.env.VIEWS_URL, trades_mutations: process.env.TRADES_MUTATIONS_URL }
 
 export const gatewayConfig = {

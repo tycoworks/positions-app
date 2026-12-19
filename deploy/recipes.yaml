@@ -1,5 +1,5 @@
 # Serves the Terraform recipes in deploy/recipes to Radius as files over HTTP, from the ConfigMap
-# up.sh packs them into. Radius takes recipes only from Git, a registry, or a URL, and Radius's own
+# platform.sh packs them into. Radius takes recipes only from Git, a registry, or a URL, and Radius's own
 # tests serve theirs on Kind this way. A demo shortcut: a real environment would point at a tag in Git.
 apiVersion: apps/v1
 kind: Deployment

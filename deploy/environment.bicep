@@ -2,10 +2,10 @@
 // and the environment that uses them.
 extension radius
 
-@description('The environment\'s name, which up.sh passes in')
+@description('The environment\'s name, which platform.sh passes in')
 param name string
 
-@description('The namespace the app\'s resources go in, which up.sh makes, since Radius doesn\'t')
+@description('The namespace the app\'s resources go in, which platform.sh makes, since Radius doesn\'t')
 param namespace string
 
 @description('Where Radius fetches our own recipes, from the Service recipes.yaml makes')

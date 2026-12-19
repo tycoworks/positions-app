@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
-# Creates the local Kubernetes cluster and deploys the app to it through Radius, skipping each step
-# that's done already, then prints the address the page calls. To remove it all:
-#
-#   kind delete cluster --name positions-app
+# The platform under the app, on the cluster cluster.yaml makes: the operators, Radius, the passwords,
+# the recipes, our own types, and the environment. Tilt runs it, with the names in the Tiltfile, and
+# each step leaves what's done already as it is.
 set -euo pipefail
 cd "$(dirname "$0")"
+: "${CLUSTER:?}" "${ENVIRONMENT:?}" "${NAMESPACE:?}"
 
-CLUSTER=positions-app
 CNPG_CHART=0.30.0   # CloudNativePG 1.31.0
 RESTATE_OPERATOR_CHART=3.4.1
 WAIT=300s   # the first run pulls each image
-GRAPHQL=http://localhost:4000/graphql   # where the page calls the app, at the port kind.yaml maps
-ENVOY_NODE_PORT=30080   # kind.yaml maps it to the Mac's port 4000
-ENVIRONMENT=local   # the Radius environment, for the app on this cluster
-NAMESPACE=positions-app   # where Radius puts the app's resources
+ENVOY_NODE_PORT=30080   # cluster.yaml maps it to the Mac's port 4000
 
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
-
-if kind get clusters | grep -qx "$CLUSTER"; then
-  echo "cluster already created"
-else
-  kind create cluster --config kind.yaml
-fi
 
 # The operators, from their Helm charts. CloudNativePG runs Postgres, and Restate's runs Restate and
 # the handlers.
@@ -31,7 +21,7 @@ helm --kube-context "kind-$CLUSTER" upgrade --install restate-operator oci://ghc
   --version "$RESTATE_OPERATOR_CHART" --namespace restate-operator --create-namespace --wait --timeout "$WAIT" >/dev/null
 
 # Radius, at the version of the rad command, with Contour as its front door. Contour tells Envoy where
-# each path goes, and Envoy takes the node port kind.yaml maps, since Kind has no load balancer.
+# each path goes, and Envoy takes the node port cluster.yaml maps, since Kind has no load balancer.
 rad install kubernetes --kubecontext "kind-$CLUSTER" \
   --contour-set envoy.service.type=NodePort --contour-set "envoy.service.nodePorts.http=$ENVOY_NODE_PORT"
 
@@ -42,7 +32,8 @@ rad group create "$CLUSTER" >/dev/null
 rad group switch "$CLUSTER" >/dev/null
 
 # The passwords of Postgres's two logins, the app's and Materialize's, made once, with random
-# values, so none is written in the repo. app.bicep names the logins.
+# values, so none is written in the repo. app.bicep names the logins, and app.sh passes the passwords
+# in.
 password() {
   if ! k get secret "$1" >/dev/null 2>&1; then
     k create secret generic "$1" --from-literal=password="$(openssl rand -hex 16)"
@@ -50,20 +41,6 @@ password() {
 }
 password record
 password source
-
-# Builds an image, named by the first argument, with docker build's arguments after it, and loads it
-# into the cluster. It's tagged with its ID, so a change to the code is a change to the pods. Without
-# provenance, which records when it was built, the same code gives the same ID. Prints the image's
-# name.
-build() {
-  local name=$1 id image
-  shift
-  id=$(docker build -q --provenance=false "$@")
-  image="$name:$(echo "${id#sha256:}" | cut -c1-12)"
-  docker tag "$id" "$image"
-  kind load docker-image "$image" --name "$CLUSTER" >&2
-  echo "$image"
-}
 
 # The recipes, packed for the recipes Service. gzip -n leaves out the time, so the same files give
 # the same archive, and Mac metadata is left out, since Terraform would read ._main.tf as code.
@@ -79,7 +56,7 @@ k apply -f recipes.yaml
 k rollout restart deployment/recipes >/dev/null
 k rollout status deployment/recipes --timeout="$WAIT"
 
-# The platform's side, then the app
+# The platform's side of the app
 k create namespace "$NAMESPACE" --dry-run=client -o yaml | k apply -f -
 # Our own types, for what Radius has none of. Radius learns each from its file, and Bicep checks the
 # app against the extension made from it, which bicepconfig.json points at.
@@ -88,26 +65,3 @@ for type in types/*.yaml; do
   out=$(rad bicep publish-extension --from-file "$type" --target "${type%.yaml}.tgz" --force 2>&1) || { echo "$out" >&2; exit 1; }
 done
 rad deploy environment.bicep -p name="$ENVIRONMENT" -p namespace="$NAMESPACE"
-# The app's images: the handlers', the ones that make Postgres's schema and Materialize's, then the
-# simulator's, tycostream's, and the gateway's
-backend_image=$(build positions-app-backend -f ../backend/Dockerfile ..)
-postgres_schema_image=$(build positions-app-postgres-schema --target postgres-schema \
-  -f ../backend/Dockerfile ..)
-materialize_schema_image=$(build positions-app-materialize-schema ../model/views)
-simulator_image=$(build positions-app-simulator ../simulator)
-tycostream_image=$(build positions-app-tycostream ../model)
-gateway_image=$(build positions-app-gateway --target serve ../gateway)
-rad deploy app.bicep --environment "$ENVIRONMENT" \
-  -p password="$(k get secret record -o jsonpath='{.data.password}' | base64 -d)" \
-  -p sourcePassword="$(k get secret source -o jsonpath='{.data.password}' | base64 -d)" \
-  -p backendImage="$backend_image" -p postgresSchemaImage="$postgres_schema_image" \
-  -p materializeSchemaImage="$materialize_schema_image" -p simulatorImage="$simulator_image" \
-  -p tycostreamImage="$tycostream_image" -p gatewayImage="$gateway_image"
-
-# Colima forwards the port to this machine a moment after the cluster starts
-answers() {
-  curl -sf -o /dev/null -X POST -H 'content-type: application/json' -d '{"query": "{ __typename }"}' "$GRAPHQL"
-}
-for _ in $(seq 30); do answers && break; sleep 1; done
-answers || { echo "nothing answers at $GRAPHQL" >&2; exit 1; }
-echo "The page calls $GRAPHQL"

@@ -12,16 +12,22 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
-It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster through [Radius](https://radapp.io/). You need Docker, kind, kubectl, helm, and rad. Then:
+It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster through [Radius](https://radapp.io/), with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, rad, and tilt. Then:
 
 ```
-deploy/up.sh
+ctlptl apply -f deploy/cluster.yaml
+tilt up
+```
+
+and in another terminal:
+
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql. To remove it all, `kind delete cluster --name positions-app`.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page, is at http://localhost:10350. To remove it all, `ctlptl delete -f deploy/cluster.yaml`.
 
 ## Versions
 

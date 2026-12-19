@@ -11,30 +11,30 @@ extension restateDeployments
 @description('The environment to deploy into, which rad passes in')
 param environment string
 
-@description('The password of Postgres\'s app user, which up.sh keeps in the record Secret')
+@description('The password of Postgres\'s app user, which platform.sh keeps in the record Secret')
 @secure()
 param password string
 
-@description('Materialize\'s password on Postgres, which up.sh keeps in the source Secret')
+@description('Materialize\'s password on Postgres, which platform.sh keeps in the source Secret')
 @secure()
 param sourcePassword string
 
-@description('The handlers\' image, which up.sh builds')
+@description('The handlers\' image, which Tilt builds')
 param backendImage string
 
-@description('The image that applies the migrations for Postgres\'s schema, which up.sh builds')
+@description('The image that applies the migrations for Postgres\'s schema, which Tilt builds')
 param postgresSchemaImage string
 
-@description('The image that makes Materialize\'s source and views with dbt, which up.sh builds')
+@description('The image that makes Materialize\'s source and views with dbt, which Tilt builds')
 param materializeSchemaImage string
 
-@description('The simulator\'s image, which up.sh builds')
+@description('The simulator\'s image, which Tilt builds')
 param simulatorImage string
 
-@description('tycostream\'s image, with the views it serves, which up.sh builds')
+@description('tycostream\'s image, with the views it serves, which Tilt builds')
 param tycostreamImage string
 
-@description('The gateway\'s image, with its schema, which up.sh builds')
+@description('The gateway\'s image, with its schema, which Tilt builds')
 param gatewayImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {

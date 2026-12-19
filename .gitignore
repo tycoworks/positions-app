@@ -1,5 +1,5 @@
 node_modules/
 dist/
 
-# Bicep extensions up.sh makes from deploy/types
+# Bicep extensions platform.sh makes from deploy/types
 deploy/types/*.tgz

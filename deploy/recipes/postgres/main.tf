@@ -1,5 +1,5 @@
 # Radius's recipe for a Postgres database on Kubernetes: a CloudNativePG cluster, run by the operator
-# up.sh installs. Radius passes in the resource it's making as var.context, and hands the address in
+# platform.sh installs. Radius passes in the resource it's making as var.context, and hands the address in
 # the result to each container that connects to it.
 #
 # So far it uses the database, username, password, and initSql on the resource, and not its size,
