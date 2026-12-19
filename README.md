@@ -12,24 +12,16 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
+It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster through [Radius](https://radapp.io/). You need Docker, kind, kubectl, helm, and rad. Then:
+
 ```
-docker compose up -d
+deploy/up.sh
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Restate's UI is at http://localhost:9070.
-
-## Tests
-
-To run the tests, on a freshly started stack:
-
-```
-cd test
-npm install
-npm test
-```
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql. To remove it all, `kind delete cluster --name positions-app`.
 
 ## Versions
 
@@ -44,4 +36,8 @@ npm test
 - tycostream v0.6.1
 - Restate v1.8.1
 - Hive Gateway v2.15.8
-- Floci v2.4.0
+- Kind v0.33.0, with Kubernetes v1.37.0
+- Radius v0.63.0, with Contour 1.32.0
+- CloudNativePG 1.31.0
+- Restate operator 3.4.1
+- dbt-materialize 1.9.14

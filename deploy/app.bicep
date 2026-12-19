@@ -254,7 +254,7 @@ resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
             value: string(graphqlPort)
           }
         }
-        // tycostream has no health endpoint, so this asks it for a GraphQL answer, as Compose does
+        // tycostream has no health endpoint, so this asks it for a GraphQL answer
         readinessProbe: {
           exec: {
             command: [

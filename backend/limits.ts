@@ -2,7 +2,7 @@
 // gate that checks each trade against that. Restate runs a `limits` object for each instrument, under
 // its id, and one check at a time, so two trades can't both take the last of a limit. A check writes
 // its trade as Requested first, so the view counts it. Its read of the view is at the foot of the file.
-import * as restate from "@restatedev/restate-sdk/lambda";
+import * as restate from "@restatedev/restate-sdk";
 import { eq } from "drizzle-orm";
 import { boolean, integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
 import { TradeStatus } from "../model/enums.ts";

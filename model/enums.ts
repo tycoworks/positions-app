@@ -1,4 +1,4 @@
-// The model's enums, for the code on both sides: the function and the page. They repeat the enums in
+// The model's enums, for the code on both sides: the handlers and the page. They repeat the enums in
 // schema.yaml by hand.
 
 // The statuses a trade can have

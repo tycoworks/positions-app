@@ -3,7 +3,7 @@
 // trade under the request's id, and keeps its snapshot. The instrument's limits write the row as
 // Requested and then the outcome, and each later move writes its status, through Drizzle, at the foot
 // of the file. The trades table's mutations, which start the machine and answer it, come after it.
-import * as restate from "@restatedev/restate-sdk/lambda";
+import * as restate from "@restatedev/restate-sdk";
 import { createMachineObject, fromHandler, fromPromise } from "@restatedev/xstate";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { integer, numeric, pgEnum, pgMaterializedView, pgTable, text, timestamp } from "drizzle-orm/pg-core";
