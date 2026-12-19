@@ -9,22 +9,19 @@ const recordPool = new pg.Pool({
   password: process.env.CONNECTION_POSTGRES_LOGIN_PASSWORD,
   database: process.env.CONNECTION_POSTGRES_DATABASE,
 });
-const materialize = {
+// Each read waits until Materialize has every change Postgres had when it was sent, so a read straight
+// after a write sees it
+const viewsPool = new pg.Pool({
   host: process.env.CONNECTION_MATERIALIZE_HOST,
   port: Number(process.env.CONNECTION_MATERIALIZE_PORT),
   user: process.env.CONNECTION_MATERIALIZE_USERNAME,
   database: process.env.CONNECTION_MATERIALIZE_DATABASE,
-};
-// The views two ways. A plain read gives what Materialize has now, which is enough for a price. A read
-// with real-time recency waits until Materialize has every change Postgres had when it was sent, so a
-// read straight after a write sees it.
-const viewsPool = new pg.Pool(materialize);
-const realTimeViewsPool = new pg.Pool({ ...materialize, options: "-c real_time_recency=true" });
+  options: "-c real_time_recency=true",
+});
 // A connection that drops while idle is replaced on the next statement
-for (const pool of [recordPool, viewsPool, realTimeViewsPool]) {
+for (const pool of [recordPool, viewsPool]) {
   pool.on("error", (error: Error) => console.warn(`database connection lost: ${error.message}`));
 }
 
 export const record = drizzle(recordPool);
 export const views = drizzle(viewsPool);
-export const realTimeViews = drizzle(realTimeViewsPool);

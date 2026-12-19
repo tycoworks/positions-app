@@ -5,7 +5,7 @@ import * as restate from "@restatedev/restate-sdk";
 import { eq } from "drizzle-orm";
 import { boolean, integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
 import { TradeStatus } from "../model/enums.ts";
-import { realTimeViews } from "./database.ts";
+import { views } from "./database.ts";
 import { insertTrade, updateTrade } from "./trades.ts";
 
 // The gate's answer, with the approval wait in seconds
@@ -49,6 +49,6 @@ const limitChecks = pgMaterializedView("limit_checks", {
 // The read waits for the view to have every write to the record before it, so it has the trade's
 // request, and the outcome of the check before.
 async function readLimitCheck(id: string) {
-  const [row] = await realTimeViews.select().from(limitChecks).where(eq(limitChecks.id, id));
+  const [row] = await views.select().from(limitChecks).where(eq(limitChecks.id, id));
   return row;
 }

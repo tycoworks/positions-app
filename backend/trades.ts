@@ -154,8 +154,7 @@ const limitsView = pgMaterializedView("limits", {
 }).existing();
 
 // Writes a trade as a new row, Requested, at the instrument's latest price, and gives the status its
-// row has. The price is the one Materialize has, without waiting for Postgres's newest. A trade that
-// is already written is left as it is, so this is safe to repeat.
+// row has. A trade that is already written is left as it is, so this is safe to repeat.
 export async function insertTrade(id: string, instrumentId: number, quantity: number): Promise<TradeStatus | undefined> {
   const [instrument] = await views
     .select({ price: limitsView.latestPrice })
