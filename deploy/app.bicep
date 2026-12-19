@@ -121,8 +121,8 @@ resource postgresSchema 'Tycoworks.Data/postgreSqlSchemas@2026-12-17-preview' = 
   }
 }
 
-// Reads Postgres's changes through a connection named postgres. The handlers read its views with
-// real-time recency, which Materialize allows only with that setting on.
+// The handlers read straight after a write, which needs real-time recency. A tick shorter than
+// Materialize's default shows each change sooner.
 resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = {
   name: 'materialize'
   properties: {
@@ -130,6 +130,7 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
     application: app.id
     serverSettings: {
       allow_real_time_recency: 'true'
+      default_timestamp_interval: '250ms'
     }
     connections: {
       postgres: {

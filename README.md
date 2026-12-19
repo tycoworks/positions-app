@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page, is at http://localhost:10350. To remove it all, `ctlptl delete -f deploy/cluster.yaml`.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f deploy/cluster.yaml`.
 
 ## Versions
 

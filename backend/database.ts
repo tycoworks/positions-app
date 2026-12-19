@@ -19,7 +19,7 @@ const materialize = {
 };
 // The views two ways. A plain read gives what Materialize has now, which is enough for a price. A read
 // with real-time recency waits until Materialize has every change Postgres had when it was sent, so a
-// read straight after a write sees it. It takes about a second. Materialize's recipe allows it.
+// read straight after a write sees it.
 const viewsPool = new pg.Pool(materialize);
 const realTimeViewsPool = new pg.Pool({ ...materialize, options: "-c real_time_recency=true" });
 // A connection that drops while idle is replaced on the next statement

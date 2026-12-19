@@ -1,9 +1,16 @@
-# Materialize's source and views, which dbt makes from the files in models, each a SELECT, in the
-# order their references give. Every model is a materialized view unless it says otherwise.
+# Views that are read directly have an index, which keeps their rows up to date in memory.
 name: positions
 version: "1.0.0"
 profile: positions
 
 models:
-  positions:
-    +materialized: materialized_view
+  positions:   # the project
+    +materialized: view
+    positions:
+      +indexes: [{default: true}]
+    limits:
+      +indexes: [{default: true}]
+    requests:
+      +indexes: [{default: true}]
+    limit_checks:
+      +indexes: [{default: true}]
