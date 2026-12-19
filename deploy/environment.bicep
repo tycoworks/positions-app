@@ -8,8 +8,8 @@ param name string
 @description('The namespace the app\'s resources go in')
 param namespace string
 
-@description('Where Radius fetches our own recipes')
-param recipes string = 'http://recipes.default.svc.cluster.local'
+@description('Our own recipes, in one archive')
+param recipes string = 'http://recipes.default.svc.cluster.local/recipes.tgz'
 
 // Radius's own recipes, at the commit of resource-types-contrib that its Terraform pack for
 // Kubernetes uses
@@ -30,31 +30,31 @@ resource pack 'Radius.Core/recipePacks@2025-08-01-preview' = {
       }
       'Radius.Compute/routes': {
         kind: 'terraform'
-        source: '${recipes}/routes.tgz'
+        source: '${recipes}//routes'
       }
       'Radius.Data/postgreSqlDatabases': {
         kind: 'terraform'
-        source: '${recipes}/postgres.tgz'
+        source: '${recipes}//postgres'
       }
       'Tycoworks.Data/postgreSqlSchemas': {
         kind: 'terraform'
-        source: '${recipes}/schema.tgz'
+        source: '${recipes}//schema'
       }
       'Tycoworks.Data/materializeDatabases': {
         kind: 'terraform'
-        source: '${recipes}/materialize.tgz'
+        source: '${recipes}//materialize'
       }
       'Tycoworks.Data/materializeSchemas': {
         kind: 'terraform'
-        source: '${recipes}/schema.tgz'
+        source: '${recipes}//schema'
       }
       'Tycoworks.Compute/restateClusters': {
         kind: 'terraform'
-        source: '${recipes}/restate-cluster.tgz'
+        source: '${recipes}//restate-cluster'
       }
       'Tycoworks.Compute/restateDeployments': {
         kind: 'terraform'
-        source: '${recipes}/restate-deployment.tgz'
+        source: '${recipes}//restate-deployment'
       }
     }
   }

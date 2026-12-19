@@ -38,12 +38,11 @@ password() {
 password record
 password source
 
-# The recipes, packed for the recipes Service. gzip -n leaves out the time, so the same files give
-# the same archive, and Mac metadata is left out, since Terraform would read ._main.tf as code.
+# The recipes, in one archive for the recipes Service, so a recipe can use a module beside it. gzip -n
+# leaves out the time, so the same files give the same archive, and Mac metadata is left out, since
+# Terraform would read ._main.tf as code.
 packed=$(mktemp -d)
-for recipe in recipes/*/; do
-  COPYFILE_DISABLE=1 tar -cf - --no-mac-metadata -C "$recipe" . | gzip -n > "$packed/$(basename "$recipe").tgz"
-done
+COPYFILE_DISABLE=1 tar -cf - --no-mac-metadata -C recipes . | gzip -n > "$packed/recipes.tgz"
 k create configmap recipes --from-file="$packed" --dry-run=client -o yaml | k apply -f -
 rm -r "$packed"
 k apply -f recipes.yaml
