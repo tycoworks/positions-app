@@ -1,7 +1,5 @@
-# The local Kubernetes cluster, with a registry beside it, which Tilt pushes the app's images to and the
-# cluster pulls them from. One node runs the control plane and every part. Envoy, Radius's front door,
-# answers on the Mac's port 4000, where the page calls the app, from a node port on the cluster. To
-# make it, and to remove it all:
+# The local Kubernetes cluster, with a registry beside it for the app's images. To make it, and to
+# remove it all:
 #
 #   ctlptl apply -f deploy/cluster.yaml
 #   ctlptl delete -f deploy/cluster.yaml
@@ -20,5 +18,5 @@ kindV1Alpha4Cluster:
   nodes:
     - role: control-plane
       extraPortMappings:
-        - containerPort: 30080   # Envoy's Service, which platform.sh sets
+        - containerPort: 30080   # Envoy's node port
           hostPort: 4000

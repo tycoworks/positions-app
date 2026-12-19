@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Simulated prices, in place of a price feed. Trades are booked from the page. app.bicep's simulator
-# runs it, with the names Radius gives what connects to Postgres and Materialize:
+# Simulated prices, in place of a price feed.
 #
-#   data.sh prices [secs] every secs (default 0.5), a price for each symbol, written to Postgres
+#   data.sh prices [secs] every secs, a price for each symbol, written to Postgres
 set -euo pipefail
 
 mz() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -h "${CONNECTION_MATERIALIZE_HOST:?}" -p "${CONNECTION_MATERIALIZE_PORT:?}" -U "${CONNECTION_MATERIALIZE_USERNAME:?}" "${CONNECTION_MATERIALIZE_DATABASE:?}" "$@"; }
@@ -20,7 +19,7 @@ load_state() {
   done
 }
 
-# A random walk of up to 0.2% a tick.
+# A random walk
 walk() { awk -v p="$1" -v r="$RANDOM" 'BEGIN { printf "%.2f", p * (1 + (r - 16384) / 16384 * 0.002) }'; }
 
 price_sql() {

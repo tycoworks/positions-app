@@ -2,20 +2,18 @@
 # Writes gateway/supergraph.graphql, the gateway's one schema, from what tycostream and Restate serve
 # now. Run it after changing a table's handlers or the views tycostream serves, and commit the file
 # with the change. It reaches both through kubectl port-forward, since Restate's operator lets only
-# itself reach Restate's admin port inside the cluster. Tilt's supergraph button runs it, with the
-# names in the Tiltfile, and then rebuilds the gateway, since the file changed.
+# itself reach Restate's admin port inside the cluster.
 set -euo pipefail
 cd "$(dirname "$0")/../gateway"
 : "${CLUSTER:?}" "${NAMESPACE:?}"
 
 RESTATE_ADMIN_PORT=9070   # Restate's own
-# The ports on this machine the forwards take
 LOCAL_VIEWS=14000
 LOCAL_ADMIN=19070
 LOCAL_INGRESS=18080
 
 k() { kubectl --context "kind-$CLUSTER" "$@"; }
-# A value app.bicep gives the gateway
+# One of the gateway's environment variables
 gateway() { k --namespace "$NAMESPACE" get deployment gateway -o jsonpath="{.spec.template.spec.containers[0].env[?(@.name=='$1')].value}"; }
 
 # tycostream's Service, port, and path, from http://<service>:<port>/<path>
@@ -42,7 +40,7 @@ for port in "$LOCAL_VIEWS" "$LOCAL_ADMIN" "$LOCAL_INGRESS"; do
   for _ in $(seq 20); do curl -s -o /dev/null "http://localhost:$port" && break; sleep 0.5; done
 done
 
-# mesh-compose at the version package-lock.json pins
+# So npx runs the pinned mesh-compose
 npm ci --no-audit --no-fund --silent
 TYCOSTREAM_URL="http://localhost:$LOCAL_VIEWS$views_path" \
   RESTATE_ADMIN_URL="http://localhost:$LOCAL_ADMIN" \

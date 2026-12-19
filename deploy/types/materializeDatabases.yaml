@@ -1,7 +1,6 @@
-# Our own Radius type for Materialize, which keeps SQL views up to date as their data changes, and
-# which apps reach over Postgres's wire protocol. Radius has none. It's named for the database, as
-# Radius names its types for SQL databases, since the app's SQL is Materialize's. The recipe each
-# environment picks decides which Materialize: on Kind, recipes/materialize makes its Emulator.
+# Our own Radius type for Materialize, which keeps SQL views up to date as their data changes. Radius
+# has none. It's named for the database, as Radius names its types for SQL databases, since the app's
+# SQL is Materialize's.
 namespace: Tycoworks.Data
 types:
   materializeDatabases:
@@ -9,7 +8,8 @@ types:
       A Materialize database, which apps reach over Postgres's wire protocol. A container that
       connects to one gets its address as CONNECTION_<NAME>_HOST, _PORT, _DATABASE, and _USERNAME.
       Connected to a postgreSqlDatabases and a secret with a username and password, Materialize
-      gets a connection to that Postgres, named after it, which logs in with the secret.
+      gets a connection to that Postgres, with the name of the app's connection to it, which logs in
+      with the secret.
     apiVersions:
       '2026-12-17-preview':
         schema:

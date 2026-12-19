@@ -1,8 +1,8 @@
 # Radius's recipe for a route on Kubernetes: an HTTPRoute on the Gateway that Radius installs with
-# Contour. It's resource-types-contrib's routes recipe (Apache-2.0, at the commit environment.bicep
-# names), for HTTP only, with no timeout on a request. A subscription is one response that stays open,
-# and without this Envoy closes each response after 15 s, so the page reconnects and draws every row
-# again. Radius's routes type has no setting for it (radius-project/roadmap#60).
+# Contour. It's resource-types-contrib's routes recipe (Apache-2.0, from commit 14a0f23), for HTTP
+# only, with no timeout on a request. A subscription is one response that stays open, and without this
+# Envoy closes it at its default timeout, so the page reconnects and draws every row again. Radius's
+# routes type has no setting for it (radius-project/roadmap#60).
 terraform {
   required_providers {
     kubernetes = {
@@ -35,7 +35,7 @@ resource "kubernetes_manifest" "route" {
       rules = [
         for rule in local.rules : {
           matches = [{ path = { type = "PathPrefix", value = try(rule.matches[0].httpPath, "/") } }]
-          # The Service that Radius's containers recipe makes for a container, named <resource>-<container>
+          # The Service Radius's containers recipe makes for the container
           backendRefs = [{
             name = lower("${basename(rule.destinationContainer.resourceId)}-${rule.destinationContainer.containerName}")
             port = rule.destinationContainer.containerPort

@@ -1,6 +1,4 @@
-// The two databases, by the names Radius gives whatever connects to them. The handlers write the
-// record, the tables in Postgres, and read the views in Materialize, which tycostream reads too. They
-// do both through Drizzle.
+// The handlers write the record, the tables in Postgres, and read the views in Materialize.
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

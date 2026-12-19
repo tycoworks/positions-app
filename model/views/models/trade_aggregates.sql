@@ -1,6 +1,4 @@
--- Each instrument's trades of each status, added up: the net quantity, the cost at the price each was
--- requested at, and that cost split into buys and sells. Positions read the booked ones, the limits the
--- pending ones, and the checks the requested ones.
+-- Each instrument's trades of each status, added up
 -- depends_on: {{ ref('record') }}
 SELECT
   instrument_id,

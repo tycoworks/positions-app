@@ -2,13 +2,13 @@
 // and the environment that uses them.
 extension radius
 
-@description('The environment\'s name, which platform.sh passes in')
+@description('The environment\'s name')
 param name string
 
-@description('The namespace the app\'s resources go in, which platform.sh makes, since Radius doesn\'t')
+@description('The namespace the app\'s resources go in')
 param namespace string
 
-@description('Where Radius fetches our own recipes, from the Service recipes.yaml makes')
+@description('Where Radius fetches our own recipes')
 param recipes string = 'http://recipes.default.svc.cluster.local'
 
 // Radius's own recipes, at the commit of resource-types-contrib that its Terraform pack for

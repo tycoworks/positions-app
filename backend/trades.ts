@@ -1,8 +1,5 @@
-// A trade, from request to outcome, as a state machine declared in XState: its statuses, and the
-// moves allowed between them. Restate runs the machine as the `trades` Virtual Object, one for each
-// trade under the request's id, and keeps its snapshot. The instrument's limits write the row as
-// Requested and then the outcome, and each later move writes its status, through Drizzle, at the foot
-// of the file. The trades table's mutations, which start the machine and answer it, come after it.
+// A trade, from request to outcome, as a state machine. Restate runs one for each trade and keeps its
+// snapshot.
 import * as restate from "@restatedev/restate-sdk";
 import { createMachineObject, fromHandler, fromPromise } from "@restatedev/xstate";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -13,11 +10,11 @@ import { TradeStatus } from "../model/enums.ts";
 import { record, views } from "./database.ts";
 import { type Checked, limits } from "./limits.ts";
 
-// The state a trade has no status for: when its check fails, as for an instrument with no price
+// The state a trade has no status for, when its check fails
 const INVALID = "Invalid";
 
-// What the machine starts from. The quantity is positive to buy and negative to sell. A request that
-// doesn't fit this is turned away before the machine is created.
+// What the machine starts from. A request that doesn't fit this is turned away before the machine is
+// created.
 const Request = z.object({
   instrumentId: z.number().int(),
   quantity: z.number().int().refine((quantity) => quantity !== 0, "quantity can't be zero"),
@@ -25,7 +22,7 @@ const Request = z.object({
 type Request = z.infer<typeof Request>;
 
 // What the machine keeps for a trade. The id, and how long an approval may take, in seconds, arrive
-// with the check. The wait is the instrument's, from the limit rules.
+// with the check.
 type Context = Request & { id: string | null; approvalWait: number | null };
 
 // Asks the instrument's limits to decide the trade
@@ -61,7 +58,6 @@ const machine = setup({
     events: { [TradeStatus.Booked]: z.object({}), [TradeStatus.Rejected]: z.object({}) },
   },
   actors: { check, reject, write },
-  // How long a pending trade waits for an answer before it expires: its instrument's approval wait
   delays: { approvalWait: ({ context }) => context.approvalWait! * 1000 },
 }).createMachine({
   id: "trade",
@@ -80,7 +76,7 @@ const machine = setup({
         onError: { target: INVALID },
       },
     },
-    // Waits for a second person's answer. If none comes in time, it expires: Restate keeps the timer.
+    // Waits for a second person's answer. Restate keeps the timer.
     [TradeStatus.Pending]: {
       after: { approvalWait: { target: TradeStatus.Expired } },
       on: {
@@ -99,10 +95,8 @@ const machine = setup({
 export const trades = createMachineObject("trades", machine, { journalRetention: { days: 30 } });
 
 // The trades table's mutations, with the names and types Hasura generates for a table, so a client
-// writes the table as it would through Hasura. Each body holds the mutation's arguments. Each mutation
-// goes to the trade's machine, the one writer of its row: an insert starts it, and setting the status
-// answers it. The service is named for the table, and the gateway takes every service named this way.
-// They're written by hand, in the shape a generator reading the table and the machine would give.
+// writes the table as it would through Hasura. They're written by hand, in the shape a generator
+// reading the table and the machine would give.
 const InsertTradesOne = z
   .object({
     object: z
@@ -120,9 +114,8 @@ const UpdateTradesByPk = z
 export const tradesMutations = restate.service({
   name: "trades_mutations",
   handlers: {
-    // Asks for a trade, by starting its machine under the trade's id. The id is the start's idempotency
-    // key too, so the same request sent again books nothing more. What happens next comes as the
-    // trade's status.
+    // Asks for a trade. Its id is the start's idempotency key, so the same request sent again books
+    // nothing more. What happens next comes as the trade's status.
     insert_trades_one: restate.handlers.handler(
       { input: restate.serde.schema(InsertTradesOne) },
       async (ctx: restate.Context, { object }: z.infer<typeof InsertTradesOne>): Promise<void> => {
@@ -144,9 +137,8 @@ export const tradesMutations = restate.service({
   },
 });
 
-// The trades table, in the record, and the limits view that gives an instrument its latest price, as
-// model/tables and model/views define them. In a firm, these writes would go to whatever owns
-// its trades.
+// The trades table, in the record, and the limits view that gives an instrument its latest price. In a
+// firm, these writes would go to whatever owns its trades.
 const tradeStatus = pgEnum("trade_status", TradeStatus);
 const tradesTable = pgTable("trades", {
   id: text("id").primaryKey(),
@@ -162,8 +154,8 @@ const limitsView = pgMaterializedView("limits", {
 }).existing();
 
 // Writes a trade as a new row, Requested, at the instrument's latest price, and gives the status its
-// row has. The price is the one Materialize has, without waiting for Postgres's newest. An instrument the limits view doesn't have writes nothing, and gives none. A trade that is
-// already written is left as it is, so this is safe to repeat.
+// row has. The price is the one Materialize has, without waiting for Postgres's newest. A trade that
+// is already written is left as it is, so this is safe to repeat.
 export async function insertTrade(id: string, instrumentId: number, quantity: number): Promise<TradeStatus | undefined> {
   const [instrument] = await views
     .select({ price: limitsView.latestPrice })
@@ -186,8 +178,7 @@ export async function insertTrade(id: string, instrumentId: number, quantity: nu
 }
 
 // Moves a request, or a pending trade, to its next status. A trade that is neither is left as it is,
-// so this is safe to repeat. Only booking moves its time, since that is when it executes: a rejected
-// or expired request keeps the time it was made.
+// so this is safe to repeat. Only booking moves its time, since that is when it executes.
 export async function updateTrade(id: string, status: TradeStatus): Promise<void> {
   await record
     .update(tradesTable)

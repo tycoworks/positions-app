@@ -1,9 +1,8 @@
 // Data layer for the gateway's GraphQL: tycostream's subscriptions, which arrive over server-sent
-// events, and the trades table's mutations. Each subscription message is one timestamp's updates, the
-// first the snapshot. Each update carries an operation (INSERT, UPDATE or DELETE), the row's key, and
-// the row's data: the whole row for an INSERT and for an UPDATE of a row that changed, and null for a
-// DELETE and for an UPDATE where only a list changed. A list's updates come beside the data, in their
-// parent's update.
+// events, and mutations. Each subscription message is one timestamp's updates, the first the
+// snapshot. Each update carries an operation, the row's key, and the row's data: the whole row for an
+// INSERT and for an UPDATE of a row that changed, and null for a DELETE and for an UPDATE where only a
+// list changed. A list's updates come beside the data, in their parent's update.
 import { ApolloClient, InMemoryCache } from '@apollo/client/core';
 import { YogaLink } from '@graphql-yoga/apollo-link';
 export { gql } from '@apollo/client/core';
@@ -21,10 +20,9 @@ const client = new ApolloClient({
   cache: new InMemoryCache(),
 });
 
-// Subscribes to a source with the query's variables. It calls onUpdates with each message's updates,
-// and whether they're the snapshot a connection starts with. When the connection ends or fails, it
-// subscribes again after RETRY_SECONDS, and the new connection starts with a new snapshot. An error is
-// logged. The cache stays out of it, since the grids hold the rows and nothing reads it.
+// Calls onUpdates with each message's updates, and whether they're the snapshot a connection starts
+// with. When the connection ends or fails, it subscribes again, and the new connection starts with a
+// new snapshot. The cache stays out of it, since nothing reads it.
 export function subscribe(source, query, variables, onUpdates) {
   let snapshot = true;
   let ended = false;
@@ -55,7 +53,7 @@ export function subscribe(source, query, variables, onUpdates) {
   });
 }
 
-// Runs a mutation with its variables. It throws the gateway's message if it fails.
+// Throws the gateway's message if the mutation fails
 export async function mutate(mutation, variables) {
   await client.mutate({ mutation, variables, fetchPolicy: 'no-cache' });
 }

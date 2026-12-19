@@ -8,33 +8,33 @@ extension materializeSchemas
 extension restateClusters
 extension restateDeployments
 
-@description('The environment to deploy into, which rad passes in')
+@description('The environment to deploy into')
 param environment string
 
-@description('The password of Postgres\'s app user, which platform.sh keeps in the record Secret')
+@description('The password of Postgres\'s app user')
 @secure()
 param password string
 
-@description('Materialize\'s password on Postgres, which platform.sh keeps in the source Secret')
+@description('Materialize\'s password on Postgres')
 @secure()
 param sourcePassword string
 
-@description('The handlers\' image, which Tilt builds')
+@description('The handlers\' image')
 param backendImage string
 
-@description('The image that applies the migrations for Postgres\'s schema, which Tilt builds')
+@description('The image that makes Postgres\'s schema')
 param postgresSchemaImage string
 
-@description('The image that makes Materialize\'s source and views with dbt, which Tilt builds')
+@description('The image that makes Materialize\'s source and views')
 param materializeSchemaImage string
 
-@description('The simulator\'s image, which Tilt builds')
+@description('The simulator\'s image')
 param simulatorImage string
 
-@description('tycostream\'s image, with the views it serves, which Tilt builds')
+@description('tycostream\'s image, with the views it serves')
 param tycostreamImage string
 
-@description('The gateway\'s image, with its schema, which Tilt builds')
+@description('The gateway\'s image, with its schema')
 param gatewayImage string
 
 resource app 'Radius.Core/applications@2025-08-01-preview' = {
@@ -52,9 +52,8 @@ resource postgres 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
     database: database
     username: appUser
     password: password
-    // Materialize's login, which can read every table and its changes, and change nothing. Radius
-    // runs initSql once, when it creates the database. It's built from the secure sourcePassword,
-    // which Bicep can't follow through join().
+    // Materialize's login, which can read every table and its changes, and change nothing. Bicep can't
+    // follow the secure sourcePassword through join().
     #disable-next-line use-secure-value-for-secure-inputs
     initSql: join([
       'CREATE ROLE ${sourceUser} LOGIN REPLICATION PASSWORD \'${sourcePassword}\';'
@@ -87,8 +86,7 @@ resource sourceLogin 'Radius.Security/secrets@2025-08-01-preview' = {
   }
 }
 
-// Postgres's connection leaves out the password, so the handlers take it from here, as Radius's docs
-// say to
+// Postgres's connection leaves out the password, so it comes from here, as Radius's docs say to
 resource postgresLogin 'Radius.Security/secrets@2025-08-01-preview' = {
   name: 'postgres-login'
   properties: {
@@ -102,8 +100,6 @@ resource postgresLogin 'Radius.Security/secrets@2025-08-01-preview' = {
   }
 }
 
-// Postgres's schema, from the migrations in model/tables. The image applies the ones Postgres hasn't
-// had yet.
 resource postgresSchema 'Tycoworks.Data/postgreSqlSchemas@2026-12-17-preview' = {
   name: 'postgres-schema'
   properties: {
@@ -143,8 +139,7 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
   }
 }
 
-// Materialize's source and views, from the dbt project in model/views. The source reads the
-// publication Postgres's schema makes, so it waits for that.
+// Materialize's source reads Postgres's tables, so this waits for Postgres's schema.
 resource materializeSchema 'Tycoworks.Data/materializeSchemas@2026-12-17-preview' = {
   name: 'materialize-schema'
   properties: {
@@ -170,7 +165,7 @@ resource restate 'Tycoworks.Compute/restateClusters@2026-12-17-preview' = {
   }
 }
 
-// The handlers, from backend/server.ts
+// The handlers
 resource backend 'Tycoworks.Compute/restateDeployments@2026-12-17-preview' = {
   name: 'backend'
   properties: {
@@ -194,8 +189,8 @@ resource backend 'Tycoworks.Compute/restateDeployments@2026-12-17-preview' = {
   }
 }
 
-// Simulated prices, written to Postgres (data.sh prices), in place of a price feed. It starts from
-// the latest prices in Materialize's views, so it waits for them.
+// Simulated prices, in place of a price feed. It starts from the latest prices in Materialize's
+// views, so it waits for them.
 resource simulator 'Radius.Compute/containers@2025-08-01-preview' = {
   name: 'simulator'
   properties: {
@@ -223,8 +218,8 @@ resource simulator 'Radius.Compute/containers@2025-08-01-preview' = {
   ]
 }
 
-// Serves the views in model/schema.yaml as GraphQL, to the gateway: queries, and subscriptions over
-// SSE. It reads where Materialize is under its own names.
+// Serves the views as GraphQL. tycostream reads Materialize's address from its own variables, not
+// Radius's.
 resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
   name: 'tycostream'
   properties: {
@@ -283,9 +278,9 @@ resource tycostream 'Radius.Compute/containers@2025-08-01-preview' = {
 // Where tycostream and Hive Gateway listen
 var graphqlPort = 4000
 
-// Hive Gateway, which serves one GraphQL endpoint for the page: reads go to tycostream, and writes to
-// Restate. Radius's containers recipe names each container's Service <resource>-<container>, and
-// gives what connects to a container no address, so the gateway's are written out here.
+// Hive Gateway, which serves one GraphQL endpoint for the page. Radius gives what connects to a
+// container no address, so tycostream's is built from the Service name Radius's containers recipe
+// gives it.
 resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
   name: 'gateway'
   properties: {
@@ -327,7 +322,7 @@ resource gateway 'Radius.Compute/containers@2025-08-01-preview' = {
   }
 }
 
-// The page's way in: /graphql, through Radius's front door, to the gateway
+// The page's way in
 resource graphql 'Radius.Compute/routes@2025-08-01-preview' = {
   name: 'graphql'
   properties: {

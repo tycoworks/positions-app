@@ -1,6 +1,5 @@
-# The simulator's image, for Radius: data.sh, which writes a price for each symbol every half second,
-# with psql and bash from Materialize's image. Radius's containers can't mount a file from the repo, so
-# it's in the image. Build it from this folder.
+# The simulator's image, with psql and bash from Materialize's image. Radius's containers can't mount
+# a file from the repo, so data.sh is in the image.
 FROM materialize/materialized:v26.49.0
 COPY data.sh /data.sh
 ENTRYPOINT ["/data.sh", "prices"]

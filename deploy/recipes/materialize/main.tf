@@ -1,12 +1,11 @@
 # Radius's recipe for a Materialize database on Kubernetes: Materialize's Emulator, one container
-# that runs all of it, keeping its catalog, its own metadata store, and its data under /mzdata.
-# That's on a volume, so a pod that's started again keeps the source and views. Materialize's docs
-# say the Emulator is for testing and evaluation, not production, and its operator needs a license
-# key.
+# that runs all of it, with its data on a volume, so a pod that's started again keeps it.
+# Materialize's docs say the Emulator is for testing and evaluation, not production, and its operator
+# needs a license key.
 #
 # Then, through Materialize's own Terraform provider, it sets the resource's serverSettings, and
 # makes a connection to the Postgres the resource connects to, which logs in with the connected
-# secret. The app's source, which says what Materialize reads through it, comes with the views.
+# secret.
 terraform {
   required_providers {
     kubernetes = {
@@ -53,8 +52,8 @@ locals {
   reads         = local.postgres != null && local.login_secret != null ? 1 : 0
 }
 
-# Materialize's own login, and mz_system on its system port for the settings. The Emulator asks
-# neither for a password. The provider connects only when it first runs SQL, after the pod is ready.
+# The Emulator asks neither login for a password. The provider connects only when it first runs SQL,
+# after the pod is ready.
 provider "materialize" {
   host     = local.host
   port     = local.ports.sql
@@ -187,7 +186,6 @@ resource "materialize_secret" "postgres_password" {
   depends_on = [kubernetes_stateful_set.materialize, kubernetes_service.materialize]
 }
 
-# Materialize checks it can log in before it keeps the connection
 resource "materialize_connection_postgres" "postgres" {
   count    = local.reads
   name     = local.postgres_name

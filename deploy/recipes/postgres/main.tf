@@ -1,6 +1,4 @@
-# Radius's recipe for a Postgres database on Kubernetes: a CloudNativePG cluster, run by the operator
-# platform.sh installs. Radius passes in the resource it's making as var.context, and hands the address in
-# the result to each container that connects to it.
+# Radius's recipe for a Postgres database on Kubernetes: a CloudNativePG cluster, run by its operator.
 #
 # So far it uses the database, username, password, and initSql on the resource, and not its size,
 # tls, extensions, or serverSettings. The operator runs initSql once, when it creates the database,
@@ -66,8 +64,6 @@ resource "kubernetes_secret" "owner" {
   }
 }
 
-# One instance, with its data on a volume, which the operator starts again where it was. Radius
-# waits until the operator reports it ready.
 resource "kubernetes_manifest" "cluster" {
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"

@@ -1,9 +1,4 @@
-# The handlers' image, for Kubernetes: server.ts bundled into one file, and Node to run it. Build it
-# from the repo root, since the handlers share model/enums.ts with the page:
-#
-#   docker build -f backend/Dockerfile .
-#
-# The image for Postgres's schema, with --target postgres-schema, applies model/tables' migrations.
+# The handlers' image. Build it from the repo root, since it copies model/enums.ts.
 FROM node:24-alpine AS bundle
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
@@ -12,7 +7,7 @@ COPY model/enums.ts /app/model/
 COPY backend/*.ts ./
 RUN npm run bundle
 
-# drizzle-kit, with drizzle.config.ts, applies the migrations Postgres hasn't had yet, then exits
+# Applies the migrations Postgres hasn't had yet, then exits
 FROM bundle AS postgres-schema
 COPY model/tables /app/model/tables
 USER node

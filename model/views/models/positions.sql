@@ -1,5 +1,4 @@
--- Post 1's positions logic: positions and P&L per instrument, from instruments and booked trades, at the
--- latest price.
+-- Positions and P&L per instrument, at the latest price
 -- depends_on: {{ ref('record') }}
 SELECT
   i.id AS instrument_id,

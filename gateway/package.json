@@ -1,7 +1,7 @@
 {
   "name": "positions-app-gateway",
   "private": true,
-  "description": "Builds the gateway's one GraphQL schema from tycostream and the OpenAPI documents Restate serves (mesh.config.ts)",
+  "description": "Builds the gateway's one GraphQL schema from tycostream and the OpenAPI documents Restate serves",
   "type": "module",
   "dependencies": {
     "@graphql-mesh/compose-cli": "1.8.4",

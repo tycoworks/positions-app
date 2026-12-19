@@ -1,6 +1,5 @@
 # Our own Radius type for Restate, which keeps each piece of work's progress and state, and calls the
-# handlers for it. Radius has none. The recipe each environment picks decides how it runs: on Kind,
-# recipes/restate-cluster has Restate's operator run it.
+# handlers for it. Radius has none.
 namespace: Tycoworks.Compute
 types:
   restateClusters:

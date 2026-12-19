@@ -1,6 +1,5 @@
--- Each instrument's limits: the rules set for it, how much of its position limit is used, and what is
--- left to buy and to sell. Booked trades count at the latest price, through the position's market
--- value. A pending trade counts on its own side, at the price it was requested at. A trade still being
+-- Each instrument's limits, and what is left to buy and to sell. Booked trades count at the latest
+-- price. A pending trade counts on its own side, at the price it was requested at. A trade still being
 -- checked counts in its check.
 -- depends_on: {{ ref('record') }}
 SELECT

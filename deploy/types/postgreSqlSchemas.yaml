@@ -1,6 +1,5 @@
 # Our own Radius type for a Postgres database's schema. Radius's Postgres type runs its initSql only
-# when it creates the database, so it can't apply a later change. The recipe each environment picks
-# decides how the schema is made: on Kind, recipes/schema runs the image once.
+# when it creates the database, so it can't apply a later change.
 namespace: Tycoworks.Data
 types:
   postgreSqlSchemas:

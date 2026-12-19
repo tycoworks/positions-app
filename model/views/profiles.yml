@@ -1,5 +1,4 @@
-# Where dbt finds Materialize: the values Radius hands what connects to it. The Emulator asks for no
-# password.
+# Where dbt finds Materialize. The Emulator asks for no password.
 positions:
   target: app
   outputs:

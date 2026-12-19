@@ -1,6 +1,4 @@
-# Our own Radius type for a Materialize database's schema: its sources and views. The recipe each
-# environment picks decides how the schema is made: on Kind, recipes/schema runs the image once, as it
-# does for Postgres's.
+# Our own Radius type for a Materialize database's schema: its sources and views.
 namespace: Tycoworks.Data
 types:
   materializeSchemas:

@@ -1,7 +1,6 @@
-# Radius's recipe for a database's schema on Kubernetes, Postgres's or Materialize's: a Job that runs
-# the image once, and Radius waits until it's done. Radius has no type for a container that runs once,
-# so the recipe makes the Job itself. The image gets each connection's values and secrets as environment variables,
-# by the rule of Radius's containers recipe.
+# Radius's recipe for a database's schema on Kubernetes: a Job that runs the image once. Radius has no
+# type for a container that runs once, so the recipe makes the Job itself. The image gets each
+# connection's values and secrets as environment variables, by the rule of Radius's containers recipe.
 terraform {
   required_providers {
     kubernetes = {

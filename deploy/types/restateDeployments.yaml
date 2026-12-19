@@ -1,6 +1,4 @@
-# Our own Radius type for handlers that Restate calls, which Radius has none of. The recipe each
-# environment picks decides how they run: on Kind, recipes/restate-deployment has Restate's operator
-# run them.
+# Our own Radius type for handlers that Restate calls, which Radius has none of.
 namespace: Tycoworks.Compute
 types:
   restateDeployments:
