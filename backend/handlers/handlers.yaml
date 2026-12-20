@@ -1,10 +1,10 @@
-# The handlers, from backend/server.ts. Restate's operator runs them, and tells Restate where they are.
+# The handlers, from server.ts. Restate's operator runs them, and tells Restate where they are.
 # Each change to the pods is a new version: Restate sends new work to it, and lets the old one finish
 # what it started.
 apiVersion: restate.dev/v1beta1
 kind: RestateDeployment
 metadata:
-  name: backend
+  name: handlers
   namespace: positions-app
 spec:
   restate:
@@ -12,15 +12,15 @@ spec:
       cluster: restate
   selector:
     matchLabels:
-      app: backend
+      app: handlers
   template:
     metadata:
       labels:
-        app: backend
+        app: handlers
     spec:
       containers:
-        - name: backend
-          image: positions-app-backend
+        - name: handlers
+          image: positions-app-handlers
           ports:
             - name: restate
               containerPort: 9080

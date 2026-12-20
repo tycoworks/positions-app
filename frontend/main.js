@@ -1,5 +1,5 @@
 import { createGrid, ModuleRegistry, AllCommunityModule, themeAlpine } from 'ag-grid-community';
-import { TradeStatus } from '../model/enums.ts';
+import { TradeStatus } from '../backend/enums.ts';
 import { Operation, gql, subscribe } from './graphql.js';
 import { requestTrade, answerRequest } from './requests.js';
 

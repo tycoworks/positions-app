@@ -6,7 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { integer, numeric, pgEnum, pgMaterializedView, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { type EventFrom, setup, types } from "xstate";
 import { z } from "zod";
-import { TradeStatus } from "../model/enums.ts";
+import { TradeStatus } from "../enums.ts";
 import { record, views } from "./database.ts";
 import { type Checked, limits } from "./limits.ts";
 

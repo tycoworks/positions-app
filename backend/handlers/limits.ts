@@ -4,7 +4,7 @@
 import * as restate from "@restatedev/restate-sdk";
 import { eq } from "drizzle-orm";
 import { boolean, integer, pgMaterializedView, text } from "drizzle-orm/pg-core";
-import { TradeStatus } from "../model/enums.ts";
+import { TradeStatus } from "../enums.ts";
 import { views } from "./database.ts";
 import { insertTrade, updateTrade } from "./trades.ts";
 

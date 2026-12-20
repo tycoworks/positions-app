@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, and tilt. Then:
 
 ```
-ctlptl apply -f deploy/cluster.yaml
+ctlptl apply -f environment/cluster.yaml
 tilt up
 ```
 
@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f deploy/cluster.yaml`.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
 ## Versions
 

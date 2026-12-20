@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Writes gateway/supergraph.graphql, the gateway's one schema, from what tycostream and Restate serve
+# Writes supergraph.graphql, the gateway's one schema, from what tycostream and Restate serve
 # now. Run it after changing a table's handlers or the views tycostream serves, and commit the file
 # with the change. It reaches both through kubectl port-forward, since Restate's operator lets only
 # itself reach Restate's admin port inside the cluster.
 set -euo pipefail
-cd "$(dirname "$0")/../gateway"
+cd "$(dirname "$0")"
 : "${CLUSTER:?}" "${NAMESPACE:?}"
 
 RESTATE_ADMIN_PORT=9070   # Restate's own

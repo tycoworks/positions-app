@@ -1,8 +1,8 @@
 # The local Kubernetes cluster, with a registry beside it for the app's images. To make it, and to
 # remove it all:
 #
-#   ctlptl apply -f deploy/cluster.yaml
-#   ctlptl delete -f deploy/cluster.yaml
+#   ctlptl apply -f environment/cluster.yaml
+#   ctlptl delete -f environment/cluster.yaml
 apiVersion: ctlptl.dev/v1alpha1
 kind: Registry
 name: ctlptl-registry
