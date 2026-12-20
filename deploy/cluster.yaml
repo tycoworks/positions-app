@@ -11,6 +11,7 @@ port: 5005
 apiVersion: ctlptl.dev/v1alpha1
 kind: Cluster
 product: kind
+kubernetesVersion: v1.37
 name: kind-positions-app
 registry: ctlptl-registry
 kindV1Alpha4Cluster:

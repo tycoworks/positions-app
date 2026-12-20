@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 
 CNPG_CHART=0.30.0   # CloudNativePG 1.31.0
 RESTATE_OPERATOR_CHART=3.4.1
+RADIUS=0.63.0
 WAIT=300s   # the first run pulls each image
 ENVOY_NODE_PORT=30080
 
@@ -18,8 +19,9 @@ helm --kube-context "kind-$CLUSTER" upgrade --install cnpg cloudnative-pg --repo
 helm --kube-context "kind-$CLUSTER" upgrade --install restate-operator oci://ghcr.io/restatedev/restate-operator-helm \
   --version "$RESTATE_OPERATOR_CHART" --namespace restate-operator --create-namespace --wait --timeout "$WAIT" >/dev/null
 
-# Radius, at the version of the rad command. Envoy, its front door, takes a node port, since Kind has
-# no load balancer.
+# Radius, at the version of the rad command, so that has to be the version the app was tested with.
+# Envoy, its front door, takes a node port, since Kind has no load balancer.
+[[ $(rad version --cli | awk 'NR == 2 { print $1 }') == "$RADIUS" ]] || { echo "platform.sh needs rad $RADIUS" >&2; exit 1; }
 rad install kubernetes --kubecontext "kind-$CLUSTER" \
   --contour-set envoy.service.type=NodePort --contour-set "envoy.service.nodePorts.http=$ENVOY_NODE_PORT"
 
