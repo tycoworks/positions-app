@@ -19,8 +19,16 @@ k8s_yaml(['environment/namespace.yaml', 'environment/postgres.yaml', 'environmen
 k8s_kind('Cluster', api_version='postgresql.cnpg.io/v1', pod_readiness='wait')
 # Restate's pods are in a namespace of their own, where Tilt doesn't follow them
 k8s_kind('RestateCluster', api_version='restate.dev/v1', pod_readiness='ignore')
-k8s_resource('postgres', resource_deps=['platform'])
+# Each system on the Mac's localhost, for the tests
+k8s_resource('postgres', resource_deps=['platform'], port_forwards=5432)
+k8s_resource('materialize', port_forwards=6875)
 k8s_resource('restate', resource_deps=['platform'])
+# Tilt can't forward to pods it doesn't follow, so kubectl does, again each time Restate restarts
+local_resource(
+    'restate-ports',
+    serve_cmd='while true; do kubectl --context kind-%s -n restate port-forward svc/restate 8080 9070; sleep 1; done' % CLUSTER,
+    resource_deps=['restate'],
+)
 
 # The schema, loaded again whenever either file changes
 local_resource(
