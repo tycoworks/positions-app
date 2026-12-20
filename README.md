@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
-It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster through [Radius](https://radapp.io/), with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, rad, and tilt. Then:
+It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, and tilt. Then:
 
 ```
 ctlptl apply -f deploy/cluster.yaml
@@ -43,6 +43,5 @@ Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhos
 - Restate v1.8.1
 - Hive Gateway v2.15.8
 - Kind v0.33.0, with Kubernetes v1.37.0
-- Radius v0.63.0, with Contour 1.32.0
 - CloudNativePG 1.31.0
 - Restate operator 3.4.1

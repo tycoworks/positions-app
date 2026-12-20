@@ -1,5 +1,2 @@
 node_modules/
 dist/
-
-# Generated Bicep extensions
-deploy/types/*.tgz
