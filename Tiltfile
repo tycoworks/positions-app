@@ -46,3 +46,13 @@ k8s_yaml('backend/handlers/handlers.yaml')
 k8s_kind('RestateDeployment', api_version='restate.dev/v1beta1',
          image_json_path='{.spec.template.spec.containers[*].image}', pod_readiness='wait')
 k8s_resource('handlers', resource_deps=['schema', 'restate'])
+
+# The views, served by tycostream, after the schema it reads
+docker_build('positions-app-views', 'backend/views', only=['schema.yaml'])
+k8s_yaml('backend/views/views.yaml')
+k8s_resource('views', resource_deps=['schema'])
+
+# The gateway, after what it joins
+docker_build('positions-app-gateway', 'backend/gateway', only=['supergraph.graphql', 'gateway.config.ts'])
+k8s_yaml('backend/gateway/gateway.yaml')
+k8s_resource('gateway', resource_deps=['views', 'handlers'])

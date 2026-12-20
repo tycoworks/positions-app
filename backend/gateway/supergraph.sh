@@ -23,16 +23,19 @@ views_path=/${address#*/}
 address=${address%%/*}
 views_service=${address%%[.:]*}
 views_port=${address##*:}
-# Restate's Service and namespace, from <service>.<namespace>.svc.cluster.local
-restate_host=$(gateway CONNECTION_RESTATE_HOST)
-restate_service=${restate_host%%.*}
-restate_namespace=${restate_host#*.}
-restate_namespace=${restate_namespace%%.*}
-restate_port=$(gateway CONNECTION_RESTATE_PORT)
+# Restate's Service, namespace, and ingress port, from http://<service>.<namespace>:<port>
+restate=$(gateway TRADES_MUTATIONS_URL)
+restate=${restate#http://}
+restate_service=${restate%%.*}
+restate_namespace=${restate#*.}
+restate_namespace=${restate_namespace%%:*}
+restate_port=${restate##*:}
 
-k --namespace "$NAMESPACE" port-forward "service/$views_service" "$LOCAL_VIEWS:$views_port" >/dev/null &
-k --namespace "$restate_namespace" port-forward "service/$restate_service" \
-  "$LOCAL_ADMIN:$RESTATE_ADMIN_PORT" "$LOCAL_INGRESS:$restate_port" >/dev/null &
+# kubectl itself in the background, not k, so the trap stops kubectl and not just a subshell
+kubectl --context "kind-$CLUSTER" --namespace "$NAMESPACE" port-forward "service/$views_service" \
+  "$LOCAL_VIEWS:$views_port" >/dev/null 2>&1 &
+kubectl --context "kind-$CLUSTER" --namespace "$restate_namespace" port-forward "service/$restate_service" \
+  "$LOCAL_ADMIN:$RESTATE_ADMIN_PORT" "$LOCAL_INGRESS:$restate_port" >/dev/null 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
 # Each forward answers a moment after it starts
