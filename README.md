@@ -46,4 +46,3 @@ Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhos
 - Radius v0.63.0, with Contour 1.32.0
 - CloudNativePG 1.31.0
 - Restate operator 3.4.1
-- dbt-materialize 1.9.14

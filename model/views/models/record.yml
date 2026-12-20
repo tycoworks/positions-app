@@ -1,9 +1,0 @@
-# Tables dbt reads and doesn't make
-sources:
-  - name: record
-    schema: public
-    tables:
-      - name: instruments
-      - name: trades
-      - name: limit_rules
-      - name: market_data
