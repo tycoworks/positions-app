@@ -15,7 +15,7 @@ terraform {
     }
     materialize = {
       source  = "MaterializeInc/materialize"
-      version = ">= 0.11.16"
+      version = "~> 0.11.16"
     }
   }
 }
