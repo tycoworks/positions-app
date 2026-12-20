@@ -9,7 +9,8 @@ types:
       connects to one gets its address as CONNECTION_<NAME>_HOST, _PORT, _DATABASE, and _USERNAME.
       Connected to a postgreSqlDatabases and a secret with a username and password, Materialize
       gets a connection to that Postgres, with the name of the app's connection to it, which logs in
-      with the secret.
+      with the secret. Given a publication in that Postgres, Materialize reads it as a source of the
+      same name, with a table of the same name for each of the given tables.
     apiVersions:
       '2026-12-17-preview':
         schema:
@@ -19,6 +20,14 @@ types:
               type: object
               description: '(Optional) Materialize system parameters and their values, as Radius''s postgreSqlDatabases has for Postgres. `{ allow_real_time_recency: ''on'' }` for example.'
               additionalProperties:
+                type: string
+            publication:
+              type: string
+              description: '(Optional) The publication in the connected Postgres that Materialize reads. `record` for example.'
+            tables:
+              type: array
+              description: '(Optional) The tables in the publication that Materialize reads, each as schema.table. `[''public.trades'']` for example.'
+              items:
                 type: string
             connections:
               type: object

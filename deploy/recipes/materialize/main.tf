@@ -5,7 +5,8 @@
 #
 # Then, through Materialize's own Terraform provider, it sets the resource's serverSettings, and
 # makes a connection to the Postgres the resource connects to, which logs in with the connected
-# secret.
+# secret. Through that connection, a source reads the resource's publication, with a table for each
+# of the resource's tables.
 terraform {
   required_providers {
     kubernetes = {
@@ -50,6 +51,14 @@ locals {
     if connection.type == "Radius.Security/secrets"
   ])
   reads         = local.postgres != null && local.login_secret != null ? 1 : 0
+
+  publication = try(var.context.resource.properties.publication, null)
+  # Each table's upstream schema, by the table's name
+  tables = {
+    for table in try(var.context.resource.properties.tables, []) :
+    split(".", table)[1] => split(".", table)[0]
+  }
+  source = local.reads == 1 && local.publication != null ? 1 : 0
 }
 
 # The Emulator asks neither login for a password. The provider connects only when it first runs SQL,
@@ -200,6 +209,29 @@ resource "materialize_connection_postgres" "postgres" {
   }
   ssl_mode = "disable"
   validate = true
+}
+
+# The publication's one replication slot. Made without tables, it leaves each table to a resource of
+# its own, so adding or dropping one leaves the rest as they are.
+resource "materialize_source_postgres" "source" {
+  count       = local.source
+  name        = local.publication
+  publication = local.publication
+  postgres_connection {
+    name = materialize_connection_postgres.postgres[0].name
+  }
+}
+
+# A snapshot of the table, then its changes. The provider reads the upstream schema back, so leaving
+# it out would replace the table on every run.
+resource "materialize_source_table_postgres" "table" {
+  for_each             = local.source == 1 ? local.tables : {}
+  name                 = each.key
+  upstream_name        = each.key
+  upstream_schema_name = each.value
+  source {
+    name = materialize_source_postgres.source[0].name
+  }
 }
 
 output "result" {

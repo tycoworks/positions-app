@@ -22,7 +22,7 @@ param backendImage string
 @description('The image that makes Postgres\'s schema')
 param postgresSchemaImage string
 
-@description('The image that makes Materialize\'s source and views')
+@description('The image that makes Materialize\'s views')
 param materializeSchemaImage string
 
 @description('The simulator\'s image')
@@ -115,7 +115,8 @@ resource postgresSchema 'Tycoworks.Data/schemas@2026-12-17-preview' = {
 }
 
 // The handlers read straight after a write, which needs real-time recency. A tick shorter than
-// Materialize's default shows each change sooner.
+// Materialize's default shows each change sooner. Materialize reads the publication Postgres's schema
+// makes, so it waits for that schema.
 resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = {
   name: 'materialize'
   properties: {
@@ -125,6 +126,13 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
       allow_real_time_recency: 'on'
       default_timestamp_interval: '250 ms'
     }
+    publication: 'record'
+    tables: [
+      'public.instruments'
+      'public.trades'
+      'public.limit_rules'
+      'public.market_data'
+    ]
     connections: {
       postgres: {
         source: postgres.id
@@ -134,9 +142,12 @@ resource materialize 'Tycoworks.Data/materializeDatabases@2026-12-17-preview' = 
       }
     }
   }
+  dependsOn: [
+    postgresSchema
+  ]
 }
 
-// Materialize's source reads Postgres's tables, so this waits for Postgres's schema.
+// The views, which dbt makes over the tables Materialize reads
 resource materializeSchema 'Tycoworks.Data/schemas@2026-12-17-preview' = {
   name: 'materialize-schema'
   properties: {
@@ -149,9 +160,6 @@ resource materializeSchema 'Tycoworks.Data/schemas@2026-12-17-preview' = {
       }
     }
   }
-  dependsOn: [
-    postgresSchema
-  ]
 }
 
 resource restate 'Tycoworks.Compute/restateClusters@2026-12-17-preview' = {
