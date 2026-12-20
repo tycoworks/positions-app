@@ -1,4 +1,8 @@
--- The record's tables, with some fake data. Each change to them is a new migration beside this one.
+-- The record: positions-app's tables in Postgres, with some fake data. Loading it starts again from
+-- nothing.
+
+DROP PUBLICATION IF EXISTS record;
+DROP TABLE IF EXISTS instruments, trades, limit_rules, market_data;
 
 CREATE TABLE instruments (
   id integer PRIMARY KEY,

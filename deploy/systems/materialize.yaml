@@ -1,0 +1,53 @@
+# Materialize, standing in for the firm's streaming database, as the Emulator: one container, with its
+# data on a volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: materialize
+  namespace: positions-app
+spec:
+  serviceName: materialize
+  replicas: 1
+  selector:
+    matchLabels:
+      app: materialize
+  template:
+    metadata:
+      labels:
+        app: materialize
+    spec:
+      containers:
+        - name: materialized
+          image: materialize/materialized:v26.49.0
+          ports:
+            - name: sql
+              containerPort: 6875
+          readinessProbe:
+            exec:
+              command: [psql, -h, localhost, -p, "6875", -U, materialize, materialize, -c, SELECT 1]
+            periodSeconds: 2
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /mzdata
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+---
+# Only the SQL port. The system port, whose user has no password, stays inside the pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: materialize
+  namespace: positions-app
+spec:
+  selector:
+    app: materialize
+  ports:
+    - name: sql
+      port: 6875
