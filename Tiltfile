@@ -28,3 +28,13 @@ local_resource(
     deps=['deploy/schema.sh', 'model/postgres.sql', 'model/materialize.sql'],
     resource_deps=['postgres', 'materialize'],
 )
+
+# The app's handlers and the simulator, after the schema they read and write
+docker_build('positions-app-backend', '.', dockerfile='backend/Dockerfile', only=['backend', 'model/enums.ts'],
+             ignore=['backend/node_modules', 'backend/dist'])
+docker_build('positions-app-simulator', 'simulator')
+k8s_yaml(['deploy/app/backend.yaml', 'deploy/app/simulator.yaml'])
+k8s_kind('RestateDeployment', api_version='restate.dev/v1beta1',
+         image_json_path='{.spec.template.spec.containers[*].image}', pod_readiness='wait')
+k8s_resource('backend', resource_deps=['schema', 'restate'])
+k8s_resource('simulator', resource_deps=['schema'])

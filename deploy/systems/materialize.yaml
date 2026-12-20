@@ -51,3 +51,15 @@ spec:
   ports:
     - name: sql
       port: 6875
+---
+# How to connect, for what reads Materialize, as CloudNativePG's Secret is for Postgres
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: materialize
+  namespace: positions-app
+data:
+  HOST: materialize
+  PORT: "6875"
+  USERNAME: materialize
+  DATABASE: materialize
