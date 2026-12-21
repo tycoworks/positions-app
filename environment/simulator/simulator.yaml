@@ -20,10 +20,6 @@ spec:
       containers:
         - name: simulator
           image: positions-app-simulator
-          envFrom:
-            - prefix: CONNECTION_MATERIALIZE_
-              configMapRef:
-                name: materialize
           env:
             - {name: CONNECTION_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
             - {name: CONNECTION_POSTGRES_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
