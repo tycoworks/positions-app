@@ -15,7 +15,9 @@ spec:
             - prefix: CONNECTION_MATERIALIZE_
               configMapRef:
                 name: materialize
+                optional: true   # absent when the environment has no Materialize
           env:
+            - {name: BACKEND, valueFrom: {configMapKeyRef: {name: backend, key: NAME}}}
             - {name: CONNECTION_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
             - {name: CONNECTION_POSTGRES_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
             - {name: CONNECTION_POSTGRES_DATABASE, valueFrom: {secretKeyRef: {name: postgres-app, key: dbname}}}
