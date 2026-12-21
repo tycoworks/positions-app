@@ -3,6 +3,10 @@
 #
 #   tilt up -- --backend=hasura
 #   tilt up -- --backend=tycoworks
+#
+# To switch, take the running backend down first, so the other starts from empty:
+#
+#   tilt down -- --backend=hasura
 
 CLUSTER = 'positions-app'
 if k8s_context() != 'kind-' + CLUSTER:
@@ -17,6 +21,12 @@ if BACKEND not in ['hasura', 'tycoworks']:
 
 # The names the scripts share
 names = {'CLUSTER': CLUSTER, 'NAMESPACE': 'positions-app'}
+
+# The backend already running, from the ConfigMap it was started with. Another can't start beside it.
+running = str(local('kubectl --context kind-%s --namespace %s get configmap backend --ignore-not-found -o jsonpath={.data.NAME}'
+                    % (CLUSTER, names['NAMESPACE']), quiet=True)).strip()
+if running and running != BACKEND:
+    fail('The %s backend is running. Take it down first: tilt down -- --backend=%s' % (running, running))
 
 # The environment: what a firm would already run. tycoworks also needs Materialize.
 

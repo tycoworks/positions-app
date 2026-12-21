@@ -8,6 +8,8 @@ metadata:
 spec:
   serviceName: materialize
   replicas: 1
+  # Its data goes with it, so it starts from empty, as Postgres does
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Delete}
   selector:
     matchLabels:
       app: materialize
