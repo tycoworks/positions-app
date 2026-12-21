@@ -29,6 +29,18 @@ npm run dev
 
 Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
+## Testing it
+
+With the stack up:
+
+```
+cd test
+npm install
+npm test
+```
+
+They take about 100 s, and kill the handlers and Restate along the way.
+
 ## Versions
 
 - [`v1`](https://github.com/tycoworks/positions-app/tree/v1), for [Can a Streaming Database Power Trading Apps?](https://www.tycoworks.com/p/can-a-streaming-database-power-a): streams through Kafka and Zilla
