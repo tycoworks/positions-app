@@ -77,3 +77,9 @@ if BACKEND == 'tycoworks':
     docker_build('positions-app-gateway', 'backend/gateway', only=['supergraph.graphql', 'gateway.config.ts'])
     k8s_yaml('backend/gateway/gateway.yaml')
     k8s_resource('gateway', resource_deps=['views', 'handlers'])
+
+if BACKEND == 'hasura':
+    # Hasura, serving the API, after the schema it reads
+    docker_build('positions-app-api', 'backend/api', only=['metadata'])
+    k8s_yaml('backend/api/api.yaml')
+    k8s_resource('api', objects=['hasura:database'], resource_deps=['schema'])

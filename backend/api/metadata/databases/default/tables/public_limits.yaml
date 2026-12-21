@@ -1,0 +1,3 @@
+table:
+  name: limits
+  schema: public
