@@ -411,8 +411,10 @@ async function sql(pool, text, values) {
 // hold starts. The hold is a lock in the record, which the check's own statement waits on:
 // - at 'request', the test writes a row under the same id and leaves its transaction open, so the
 //   check's INSERT waits to see whether that row commits. It's rolled back, so the check's row goes in.
-// - at 'outcome', the test locks the request's row as soon as the check writes it, so the check's
-//   UPDATE waits.
+// - at 'outcome', the test writes the request's row before the check, at the latest price, and locks
+//   it. The check finds its row written, as it does when it runs again after a crash, so its INSERT
+//   does nothing and its UPDATE waits. A check reading Postgres writes its outcome too soon after its
+//   request for the test to lock the row in between.
 // Gives the request's id.
 async function held(symbol, quantity, at, body) {
   const id = randomUUID();
@@ -424,10 +426,9 @@ async function held(symbol, quantity, at, body) {
       await request(symbol, quantity, id);
       await waiting('insert into "trades"');
     } else {
+      await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, (await position(symbol)).price]);
+      await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
       await request(symbol, quantity, id);
-      let row;
-      await until(async () => ([row] = (await client.query('SELECT status FROM trades WHERE id = $1 FOR UPDATE', [id])).rows, row), 15, `request ${id} was never written`, 20);
-      assert.equal(row.status, 'Requested', 'the check wrote its outcome before the test held its row');
       await waiting('update "trades"');
     }
     const ends = Date.now() + HOLD_SECONDS * 1000;
