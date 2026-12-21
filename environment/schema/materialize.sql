@@ -18,6 +18,7 @@ CREATE CONNECTION postgres TO POSTGRES (
 CREATE SOURCE record FROM POSTGRES CONNECTION postgres (PUBLICATION 'record');
 CREATE TABLE instruments FROM SOURCE record (REFERENCE public.instruments);
 CREATE TABLE trades FROM SOURCE record (REFERENCE public.trades);
+CREATE TABLE trade_status FROM SOURCE record (REFERENCE public.trade_status);
 CREATE TABLE limit_rules FROM SOURCE record (REFERENCE public.limit_rules);
 CREATE TABLE market_data FROM SOURCE record (REFERENCE public.market_data);
 
