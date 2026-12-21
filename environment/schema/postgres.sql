@@ -2,7 +2,7 @@
 -- nothing.
 
 DROP PUBLICATION IF EXISTS record;
-DROP TABLE IF EXISTS instruments, trades, limit_rules, market_data;
+DROP TABLE IF EXISTS instruments, trades, trade_status, limit_rules, market_data;
 
 CREATE TABLE instruments (
   id integer PRIMARY KEY,
@@ -10,13 +10,20 @@ CREATE TABLE instruments (
   name text
 );
 
+-- The statuses a trade can be in
+CREATE TABLE trade_status (
+  value text PRIMARY KEY
+);
+
+INSERT INTO trade_status VALUES ('Requested'), ('Pending'), ('Booked'), ('Rejected'), ('Expired');
+
 CREATE TABLE trades (
   id text PRIMARY KEY,
   instrument_id integer,
   quantity integer NOT NULL,  -- positive for a buy, negative for a sell
   price numeric NOT NULL,
   executed_at timestamp NOT NULL,
-  status text NOT NULL
+  status text NOT NULL REFERENCES trade_status
 );
 
 -- The rules that limit trading in each instrument.
@@ -56,6 +63,7 @@ INSERT INTO trades VALUES
 -- Materialize reads these tables' changes from this publication. It needs each change's whole row.
 ALTER TABLE instruments REPLICA IDENTITY FULL;
 ALTER TABLE trades REPLICA IDENTITY FULL;
+ALTER TABLE trade_status REPLICA IDENTITY FULL;
 ALTER TABLE limit_rules REPLICA IDENTITY FULL;
 ALTER TABLE market_data REPLICA IDENTITY FULL;
-CREATE PUBLICATION record FOR TABLE instruments, trades, limit_rules, market_data;
+CREATE PUBLICATION record FOR TABLE instruments, trades, trade_status, limit_rules, market_data;
