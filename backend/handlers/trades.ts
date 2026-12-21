@@ -101,7 +101,12 @@ export const trades = createMachineObject("trades", machine, { journalRetention:
 const InsertTradesOne = z
   .object({
     object: z
-      .object({ id: z.string(), instrument_id: z.number().int(), quantity: z.number().int(), price: z.number() })
+      .object({
+        id: z.string(),
+        instrument_id: z.number().int(),
+        quantity: z.number().int().refine((quantity) => quantity !== 0, "quantity can't be zero"),
+        price: z.number().positive(),
+      })
       .meta({ title: "trades_insert_input" }),
   })
   .meta({ title: "insert_trades_one_input" });
@@ -115,11 +120,25 @@ const UpdateTradesByPk = z
 export const tradesMutations = restate.service({
   name: "trades_mutations",
   handlers: {
-    // Asks for a trade. Its id is the start's idempotency key, so the same request sent again books
+    // Asks for a trade. It writes the request's row first, Submitted, as Hasura's insert does, then
+    // starts the trade. Its id is the start's idempotency key, so the same request sent again books
     // nothing more. What happens next comes as the trade's status.
     insert_trades_one: restate.handlers.handler(
       { input: restate.serde.schema(InsertTradesOne) },
       async (ctx: restate.Context, { object }: z.infer<typeof InsertTradesOne>): Promise<void> => {
+        await ctx.run("write the request", async () => {
+          await record
+            .insert(tradesTable)
+            .values({
+              id: object.id,
+              instrumentId: object.instrument_id,
+              quantity: object.quantity,
+              price: object.price,
+              executedAt: sql`now()::timestamp`,
+              status: TradeStatus.Submitted,
+            })
+            .onConflictDoNothing();
+        });
         await ctx
           .objectClient(trades, object.id)
           .create(

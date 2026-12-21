@@ -9,7 +9,7 @@ import { views } from "./database.ts";
 import { insertTrade, updateTrade } from "./trades.ts";
 
 // The gate's answer, with the approval wait in seconds
-export type Checked = { status: TradeStatus; approvalWait: number };
+export type Checked = { status: TradeStatus.Booked | TradeStatus.Pending | TradeStatus.Rejected; approvalWait: number };
 
 export const limits = restate.object({
   name: "limits",

@@ -60,8 +60,8 @@ const API = {
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
 
-// A request's row, as a check writes it
-const INSERT_REQUEST = "INSERT INTO trades (id, instrument_id, quantity, price, executed_at, status) VALUES ($1, $2, $3, $4, now()::timestamp, 'Requested')";
+// A trade's row, as a request writes it, Submitted, or as its check leaves it, Requested
+const INSERT_TRADE = 'INSERT INTO trades (id, instrument_id, quantity, price, executed_at, status) VALUES ($1, $2, $3, $4, now()::timestamp, $5)';
 const CHECK_SECONDS = 4; // what one check may take, as each of its two reads waits about a second for Materialize
 const HOLD_SECONDS = 2 * CHECK_SECONDS; // long enough for a check that isn't held to finish
 const TEST_APPROVAL_WAIT = 45; // seconds: long enough to answer a trade once Restate is back in its Service after a restart
@@ -141,8 +141,8 @@ test("a request that can't be a trade is turned away, and books nothing", async 
   const id = randomUUID();
   await insert(id, NO_INSTRUMENT, 10, 100);
   await until(async () => (await state(id)) === 'Invalid', 15);
-  // Through Hasura the client writes the request's row itself, so the row stays, rejected
-  assert.deepEqual(await statuses(id), BACKEND === 'hasura' ? ['Rejected'] : []);
+  // The request's row is written before it's checked, so it stays, rejected
+  assert.deepEqual(await statuses(id), ['Rejected']);
 
   // A quantity that isn't a whole number is turned away by the API, by the mutation's types
   const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') }));
@@ -251,7 +251,7 @@ test('a request whose row a crash left behind is checked once, and leaves one tr
   // A check that dies straight after its INSERT commits leaves the row, and Restate runs the step again
   const { net, price } = await position('GOOG');
   const id = randomUUID();
-  await record.query(INSERT_REQUEST, [id, instruments.GOOG, 10, price]);
+  await record.query(INSERT_TRADE, [id, instruments.GOOG, 10, price, 'Requested']);
   await becomes(await request('GOOG', 10, id), 'Booked');
   assert.equal((await position('GOOG')).net, net + 10, 'the trade is in the position once');
   await becomes(await request('GOOG', -10), 'Booked'); // put it back
@@ -427,44 +427,27 @@ async function sql(pool, text, values) {
   return (await pool.query(text, values)).rows;
 }
 
-// Sends a request, and holds its check at one of its writes for HOLD_SECONDS, running the body as the
-// hold starts. The hold is a lock in the record, which the check's own statement waits on:
-// - at 'request', the test writes a row under the same id and leaves its transaction open, so the
-//   check's INSERT waits to see whether that row commits. It's rolled back, so the check's row goes in.
-// - at 'outcome', the test writes the request's row before the check, at the latest price, and locks
-//   it. The check finds its row written, as it does when it runs again after a crash, so its INSERT
-//   does nothing and its UPDATE waits. A check reading Postgres writes its outcome too soon after its
-//   request for the test to lock the row in between.
-// Through Hasura, any insert starts a check, by its trigger, so the test can't send the request after
-// it locks the row. It holds the check at its first read instead, of the limits, until the row is
-// locked:
-// - at 'request', the row is the client's, Submitted, and the check's UPDATE to Requested waits.
-// - at 'outcome', the test writes the row, Requested, so that UPDATE has nothing to do, and the
-//   outcome's UPDATE waits.
-// Gives the request's id.
+// Sends a request, and holds its check at one of its UPDATEs for HOLD_SECONDS, running the body as
+// the hold starts. The test writes the request's row first and locks it, so the check's UPDATE waits:
+// - at 'request', the row is Submitted, as a request leaves it, and the check's UPDATE to Requested
+//   waits.
+// - at 'outcome', the row is Requested, as a check leaves it when it runs again after a crash, so that
+//   UPDATE has nothing to do, and the outcome's UPDATE waits.
+// The request the test then sends writes nothing more. Through Hasura, the trigger on the test's own
+// INSERT starts the check, so the test also holds the check at its first read, of the limits, until
+// the row is locked. Gives the request's id.
 async function held(symbol, quantity, at, body) {
   const id = randomUUID();
   const client = await record.connect();
   try {
     await client.query('BEGIN');
-    if (BACKEND === 'hasura') {
-      await gated(async () => {
-        if (at === 'request') await request(symbol, quantity, id);
-        else await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, await lastPrice(symbol)]);
-        await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
-      });
-      if (at === 'outcome') await request(symbol, quantity, id); // writes nothing, as the row is there
-      await waiting('update "trades"');
-    } else if (at === 'request') {
-      await client.query(INSERT_REQUEST, [id, instruments[symbol], quantity, 0]);
-      await request(symbol, quantity, id);
-      await waiting('insert into "trades"');
-    } else {
-      await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, await lastPrice(symbol)]);
+    await gated(async () => {
+      const status = at === 'request' ? 'Submitted' : 'Requested';
+      await record.query(INSERT_TRADE, [id, instruments[symbol], quantity, await lastPrice(symbol), status]);
       await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
-      await request(symbol, quantity, id);
-      await waiting('update "trades"');
-    }
+    });
+    await request(symbol, quantity, id);
+    await waiting('update "trades"');
     const ends = Date.now() + HOLD_SECONDS * 1000;
     await body();
     await sleep(Math.max(0, ends - Date.now()));
