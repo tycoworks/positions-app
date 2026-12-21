@@ -1,0 +1,550 @@
+schema
+    @link(url: "https://specs.apollo.dev/link/v1.0")
+    @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION)
+    
+    
+    
+    
+    
+    
+    @link(
+  url: "https://the-guild.dev/graphql/mesh/spec/v1.0"
+  import: ["@enum", "@httpOperation", "@transport", "@source", "@extraSchemaDefinitionDirective"]
+)
+  {
+    query: Query
+    mutation: Mutation
+    subscription: Subscription
+  }
+
+  
+    directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+    directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+    
+      directive @join__field(
+        graph: join__Graph
+        requires: join__FieldSet
+        provides: join__FieldSet
+        type: String
+        external: Boolean
+        override: String
+        usedOverridden: Boolean
+        
+        
+      ) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+    
+    
+
+    directive @join__implements(
+      graph: join__Graph!
+      interface: String!
+    ) repeatable on OBJECT | INTERFACE
+
+    directive @join__type(
+      graph: join__Graph!
+      key: join__FieldSet
+      extension: Boolean! = false
+      resolvable: Boolean! = true
+      isInterfaceObject: Boolean! = false
+    ) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+    directive @join__unionMember(
+      graph: join__Graph!
+      member: String!
+    ) repeatable on UNION
+
+    scalar join__FieldSet
+    
+  
+  
+  directive @link(
+    url: String
+    as: String
+    for: link__Purpose
+    import: [link__Import]
+  ) repeatable on SCHEMA
+
+  scalar link__Import
+
+  enum link__Purpose {
+    """
+    `SECURITY` features provide metadata necessary to securely resolve fields.
+    """
+    SECURITY
+
+    """
+    `EXECUTION` features provide metadata necessary for operation execution.
+    """
+    EXECUTION
+  }
+
+  
+  
+  
+  
+  
+  
+  
+enum join__Graph {
+  TRADES_MUTATIONS @join__graph(name: "trades_mutations", url: "http://localhost:18080") 
+  VIEWS @join__graph(name: "views", url: "http://localhost:14000/graphql") 
+}
+
+directive @enum(subgraph: String, value: String)  repeatable on ENUM_VALUE
+
+directive @httpOperation(
+  subgraph: String
+  path: String
+  operationSpecificHeaders: [[String]]
+  httpMethod: HTTPMethod
+  isBinary: Boolean
+  requestBaseBody: ObjMap
+  queryParamArgMap: ObjMap
+  queryStringOptionsByParam: ObjMap
+  jsonApiFields: Boolean
+  queryStringOptions: ObjMap
+) repeatable on FIELD_DEFINITION
+
+directive @transport(
+  subgraph: String
+  kind: String
+  location: String
+  headers: [[String]]
+  queryStringOptions: ObjMap
+  queryParams: [[String]]
+) repeatable on SCHEMA
+
+directive @source(name: String!, type: String, subgraph: String!)  repeatable on SCALAR | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION | INTERFACE | UNION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+directive @extraSchemaDefinitionDirective(directives: _DirectiveExtensions)  repeatable on OBJECT
+
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
+scalar JSON @join__type(graph: TRADES_MUTATIONS)  @specifiedBy(
+  url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf"
+)
+
+scalar ObjMap @join__type(graph: TRADES_MUTATIONS) 
+
+scalar _DirectiveExtensions @join__type(graph: TRADES_MUTATIONS) 
+
+scalar bigint @join__type(graph: VIEWS) 
+
+scalar numeric @join__type(graph: VIEWS) 
+
+scalar timestamp @join__type(graph: VIEWS) 
+
+scalar TransportOptions @join__type(graph: VIEWS) 
+
+type Query @extraSchemaDefinitionDirective(
+  directives: {transport: [{subgraph: "trades_mutations", kind: "rest", location: "http://localhost:18080"}]}
+) @join__type(graph: TRADES_MUTATIONS)  @join__type(graph: VIEWS)  {
+  dummy: String @join__field(graph: TRADES_MUTATIONS) 
+  positions(
+    where: positions_bool_exp
+    order_by: [positions_order_by!]
+    limit: Int
+    offset: Int
+  ): [positions!]! @join__field(graph: VIEWS) 
+  trades(where: trades_bool_exp, order_by: [trades_order_by!], limit: Int, offset: Int) : [trades!]! @join__field(graph: VIEWS) 
+  limits(where: limits_bool_exp, order_by: [limits_order_by!], limit: Int, offset: Int) : [limits!]! @join__field(graph: VIEWS) 
+  requests(
+    where: requests_bool_exp
+    order_by: [requests_order_by!]
+    limit: Int
+    offset: Int
+  ): [requests!]! @join__field(graph: VIEWS) 
+}
+
+type Mutation @join__type(graph: TRADES_MUTATIONS)  {
+  """
+  Call trades_mutations handler update_trades_by_pk and wait for response
+  """
+  update_trades_by_pk(
+    input: update_trades_by_pk_input @source(
+      name: "input"
+      type: "update_trades_by_pk_input_Input"
+      subgraph: "trades_mutations"
+    )
+  ): JSON @httpOperation(
+    subgraph: "trades_mutations"
+    path: "/restate/call/trades_mutations/update_trades_by_pk"
+    operationSpecificHeaders: [["Content-Type", "application/json"], ["accept", "application/json"]]
+    httpMethod: POST
+  )
+  """
+  Call trades_mutations handler insert_trades_one and wait for response
+  """
+  insert_trades_one(
+    input: insert_trades_one_input @source(
+      name: "input"
+      type: "insert_trades_one_input_Input"
+      subgraph: "trades_mutations"
+    )
+  ): JSON @httpOperation(
+    subgraph: "trades_mutations"
+    path: "/restate/call/trades_mutations/insert_trades_one"
+    operationSpecificHeaders: [["Content-Type", "application/json"], ["accept", "application/json"]]
+    httpMethod: POST
+  )
+}
+
+type positions @join__type(graph: VIEWS)  {
+  instrument_id: Int!
+  symbol: String
+  net_position: bigint
+  latest_price: numeric
+  market_value: numeric
+  avg_cost_basis: numeric
+  theoretical_pnl: numeric
+  limits: limits
+  trades(where: trades_bool_exp, order_by: [trades_order_by!], limit: Int, offset: Int) : [trades!]!
+  requests(
+    where: requests_bool_exp
+    order_by: [requests_order_by!]
+    limit: Int
+    offset: Int
+  ): [requests!]!
+}
+
+type positions_update @join__type(graph: VIEWS)  {
+  operation: row_operation!
+  key: Int!
+  data: positions
+  trades(where: trades_bool_exp, order_by: [trades_order_by!], limit: Int, offset: Int) : [trades_update!]!
+  requests(
+    where: requests_bool_exp
+    order_by: [requests_order_by!]
+    limit: Int
+    offset: Int
+  ): [requests_update!]!
+}
+
+type trades @join__type(graph: VIEWS)  {
+  id: String!
+  instrument_id: Int
+  quantity: Int
+  price: numeric
+  executed_at: timestamp
+  status: trade_status
+  positions: positions
+}
+
+type trades_update @join__type(graph: VIEWS)  {
+  operation: row_operation!
+  key: String!
+  data: trades
+}
+
+type limits @join__type(graph: VIEWS)  {
+  instrument_id: Int!
+  symbol: String
+  latest_price: numeric
+  position_limit: numeric
+  approval_over: numeric
+  approval_wait_seconds: Int
+  market_value: numeric
+  pending_buys: numeric
+  pending_sells: numeric
+  available_to_buy: numeric
+  available_to_sell: numeric
+  utilisation: numeric
+  positions(
+    where: positions_bool_exp
+    order_by: [positions_order_by!]
+    limit: Int
+    offset: Int
+  ): [positions!]!
+}
+
+type limits_update @join__type(graph: VIEWS)  {
+  operation: row_operation!
+  key: Int!
+  data: limits
+  positions(
+    where: positions_bool_exp
+    order_by: [positions_order_by!]
+    limit: Int
+    offset: Int
+  ): [positions_update!]!
+}
+
+type requests @join__type(graph: VIEWS)  {
+  id: String!
+  instrument_id: Int
+  quantity: Int
+  price: numeric
+  executed_at: timestamp
+  status: trade_status
+  positions: positions
+}
+
+type requests_update @join__type(graph: VIEWS)  {
+  operation: row_operation!
+  key: String!
+  data: requests
+}
+
+type Subscription @join__type(graph: VIEWS)  {
+  positions(
+    where: positions_bool_exp
+    order_by: [positions_order_by!]
+    limit: Int
+    offset: Int
+  ): [positions_update!]!
+  trades(where: trades_bool_exp, order_by: [trades_order_by!], limit: Int, offset: Int) : [trades_update!]!
+  limits(where: limits_bool_exp, order_by: [limits_order_by!], limit: Int, offset: Int) : [limits_update!]!
+  requests(
+    where: requests_bool_exp
+    order_by: [requests_order_by!]
+    limit: Int
+    offset: Int
+  ): [requests_update!]!
+}
+
+enum trade_status @join__type(graph: TRADES_MUTATIONS)  @join__type(graph: VIEWS)  {
+  Requested @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
+  Pending @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
+  Booked @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
+  Rejected @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
+  Expired @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
+}
+
+enum HTTPMethod @join__type(graph: TRADES_MUTATIONS)  {
+  GET @join__enumValue(graph: TRADES_MUTATIONS) 
+  HEAD @join__enumValue(graph: TRADES_MUTATIONS) 
+  POST @join__enumValue(graph: TRADES_MUTATIONS) 
+  PUT @join__enumValue(graph: TRADES_MUTATIONS) 
+  DELETE @join__enumValue(graph: TRADES_MUTATIONS) 
+  CONNECT @join__enumValue(graph: TRADES_MUTATIONS) 
+  OPTIONS @join__enumValue(graph: TRADES_MUTATIONS) 
+  TRACE @join__enumValue(graph: TRADES_MUTATIONS) 
+  PATCH @join__enumValue(graph: TRADES_MUTATIONS) 
+}
+
+enum row_operation @join__type(graph: VIEWS)  {
+  INSERT @join__enumValue(graph: VIEWS) 
+  UPDATE @join__enumValue(graph: VIEWS) 
+  DELETE @join__enumValue(graph: VIEWS) 
+}
+
+enum order_by @join__type(graph: VIEWS)  {
+  asc @join__enumValue(graph: VIEWS) 
+  asc_nulls_first @join__enumValue(graph: VIEWS) 
+  asc_nulls_last @join__enumValue(graph: VIEWS) 
+  desc @join__enumValue(graph: VIEWS) 
+  desc_nulls_first @join__enumValue(graph: VIEWS) 
+  desc_nulls_last @join__enumValue(graph: VIEWS) 
+}
+
+input update_trades_by_pk_input @source(name: "update_trades_by_pk_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  pk_columns: trades_pk_columns_input! @source(
+    name: "pk_columns"
+    type: "trades_pk_columns_input_Input!"
+    subgraph: "trades_mutations"
+  )
+  _set: trades_set_input! @source(name: "_set", type: "trades_set_input_Input!", subgraph: "trades_mutations") 
+}
+
+input trades_pk_columns_input @source(name: "trades_pk_columns_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  id: String!
+}
+
+input trades_set_input @source(name: "trades_set_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  status: trade_status!
+}
+
+input insert_trades_one_input @source(name: "insert_trades_one_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  object: trades_insert_input! @source(
+    name: "object"
+    type: "trades_insert_input_Input!"
+    subgraph: "trades_mutations"
+  )
+}
+
+input trades_insert_input @source(name: "trades_insert_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  id: String!
+  instrument_id: Int!
+  quantity: Int!
+}
+
+input bigint_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: bigint
+  _neq: bigint
+  _gt: bigint
+  _gte: bigint
+  _lt: bigint
+  _lte: bigint
+  _in: [bigint!]
+  _nin: [bigint!]
+  _is_null: Boolean
+}
+
+input Int_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: Int
+  _neq: Int
+  _gt: Int
+  _gte: Int
+  _lt: Int
+  _lte: Int
+  _in: [Int!]
+  _nin: [Int!]
+  _is_null: Boolean
+}
+
+input numeric_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: numeric
+  _neq: numeric
+  _gt: numeric
+  _gte: numeric
+  _lt: numeric
+  _lte: numeric
+  _in: [numeric!]
+  _nin: [numeric!]
+  _is_null: Boolean
+}
+
+input String_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: String
+  _neq: String
+  _gt: String
+  _gte: String
+  _lt: String
+  _lte: String
+  _in: [String!]
+  _nin: [String!]
+  _is_null: Boolean
+  _like: String
+  _nlike: String
+  _ilike: String
+  _nilike: String
+  _regex: String
+  _nregex: String
+  _iregex: String
+  _niregex: String
+}
+
+input timestamp_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: timestamp
+  _neq: timestamp
+  _gt: timestamp
+  _gte: timestamp
+  _lt: timestamp
+  _lte: timestamp
+  _in: [timestamp!]
+  _nin: [timestamp!]
+  _is_null: Boolean
+}
+
+input trade_status_comparison_exp @join__type(graph: VIEWS)  {
+  _eq: trade_status
+  _neq: trade_status
+  _gt: trade_status
+  _gte: trade_status
+  _lt: trade_status
+  _lte: trade_status
+  _in: [trade_status!]
+  _nin: [trade_status!]
+  _is_null: Boolean
+}
+
+input positions_bool_exp @join__type(graph: VIEWS)  {
+  instrument_id: Int_comparison_exp
+  symbol: String_comparison_exp
+  net_position: bigint_comparison_exp
+  latest_price: numeric_comparison_exp
+  market_value: numeric_comparison_exp
+  avg_cost_basis: numeric_comparison_exp
+  theoretical_pnl: numeric_comparison_exp
+  _and: [positions_bool_exp!]
+  _or: [positions_bool_exp!]
+  _not: positions_bool_exp
+}
+
+input trades_bool_exp @join__type(graph: VIEWS)  {
+  id: String_comparison_exp
+  instrument_id: Int_comparison_exp
+  quantity: Int_comparison_exp
+  price: numeric_comparison_exp
+  executed_at: timestamp_comparison_exp
+  status: trade_status_comparison_exp
+  _and: [trades_bool_exp!]
+  _or: [trades_bool_exp!]
+  _not: trades_bool_exp
+}
+
+input limits_bool_exp @join__type(graph: VIEWS)  {
+  instrument_id: Int_comparison_exp
+  symbol: String_comparison_exp
+  latest_price: numeric_comparison_exp
+  position_limit: numeric_comparison_exp
+  approval_over: numeric_comparison_exp
+  approval_wait_seconds: Int_comparison_exp
+  market_value: numeric_comparison_exp
+  pending_buys: numeric_comparison_exp
+  pending_sells: numeric_comparison_exp
+  available_to_buy: numeric_comparison_exp
+  available_to_sell: numeric_comparison_exp
+  utilisation: numeric_comparison_exp
+  _and: [limits_bool_exp!]
+  _or: [limits_bool_exp!]
+  _not: limits_bool_exp
+}
+
+input requests_bool_exp @join__type(graph: VIEWS)  {
+  id: String_comparison_exp
+  instrument_id: Int_comparison_exp
+  quantity: Int_comparison_exp
+  price: numeric_comparison_exp
+  executed_at: timestamp_comparison_exp
+  status: trade_status_comparison_exp
+  _and: [requests_bool_exp!]
+  _or: [requests_bool_exp!]
+  _not: requests_bool_exp
+}
+
+input positions_order_by @join__type(graph: VIEWS)  {
+  instrument_id: order_by
+  symbol: order_by
+  net_position: order_by
+  latest_price: order_by
+  market_value: order_by
+  avg_cost_basis: order_by
+  theoretical_pnl: order_by
+}
+
+input trades_order_by @join__type(graph: VIEWS)  {
+  id: order_by
+  instrument_id: order_by
+  quantity: order_by
+  price: order_by
+  executed_at: order_by
+  status: order_by
+}
+
+input limits_order_by @join__type(graph: VIEWS)  {
+  instrument_id: order_by
+  symbol: order_by
+  latest_price: order_by
+  position_limit: order_by
+  approval_over: order_by
+  approval_wait_seconds: order_by
+  market_value: order_by
+  pending_buys: order_by
+  pending_sells: order_by
+  available_to_buy: order_by
+  available_to_sell: order_by
+  utilisation: order_by
+}
+
+input requests_order_by @join__type(graph: VIEWS)  {
+  id: order_by
+  instrument_id: order_by
+  quantity: order_by
+  price: order_by
+  executed_at: order_by
+  status: order_by
+}

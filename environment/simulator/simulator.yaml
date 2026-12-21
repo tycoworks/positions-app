@@ -1,0 +1,32 @@
+# Simulated prices, written to Postgres (data.sh prices). If it loses Postgres it exits, and
+# Kubernetes starts it again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulator
+  namespace: positions-app
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # one writer of prices at a time, even while it's being replaced
+  selector:
+    matchLabels:
+      app: simulator
+  template:
+    metadata:
+      labels:
+        app: simulator
+    spec:
+      containers:
+        - name: simulator
+          image: positions-app-simulator
+          envFrom:
+            - prefix: CONNECTION_MATERIALIZE_
+              configMapRef:
+                name: materialize
+          env:
+            - {name: CONNECTION_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
+            - {name: CONNECTION_POSTGRES_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
+            - {name: CONNECTION_POSTGRES_DATABASE, valueFrom: {secretKeyRef: {name: postgres-app, key: dbname}}}
+            - {name: CONNECTION_POSTGRES_USERNAME, valueFrom: {secretKeyRef: {name: postgres-app, key: username}}}
+            - {name: CONNECTION_POSTGRES_LOGIN_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-app, key: password}}}

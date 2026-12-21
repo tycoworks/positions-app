@@ -1,14 +1,12 @@
-// What goes into the one GraphQL schema: tycostream's queries and subscriptions over Materialize's
-// views, for every read, and each table's mutations, for every write, from the OpenAPI documents
-// Restate serves for them. The schema step reads this file and writes out/supergraph.graphql. It names
-// no table: it takes every Restate service whose name ends in MUTATIONS.
+// What goes into the one GraphQL schema: tycostream's queries and subscriptions, for every read, and
+// each table's mutations, for every write, from the OpenAPI documents Restate serves for them. It
+// names no table: it takes every Restate service whose name ends in MUTATIONS.
 import { createRenameTransform, defineConfig, loadGraphQLHTTPSubgraph } from '@graphql-mesh/compose-cli'
 import { loadOpenAPISubgraph } from '@omnigraph/openapi'
 
-const MUTATIONS = '_mutations' // the end of the name of each table's service of mutations, as in trades_mutations
+const MUTATIONS = '_mutations'
 const RESTATE_WAIT_SECONDS = 60
 
-// A service's address, from the variable the Compose file sets, without its trailing slash
 function address(variable: string): string {
   const url = process.env[variable]
   if (!url) throw new Error(`${variable} is not set`)
@@ -18,8 +16,8 @@ function address(variable: string): string {
 const restateAdmin = address('RESTATE_ADMIN_URL')
 const restateIngress = address('RESTATE_INGRESS_URL')
 
-// The names of the services of mutations Restate has. It has them once Floci has deployed the
-// function, so this waits for them.
+// The names of the services of mutations Restate has. It has them once the handlers are registered, so
+// this waits for them.
 async function mutationServices(): Promise<string[]> {
   for (let waited = 0; waited <= RESTATE_WAIT_SECONDS; waited++) {
     const response = await fetch(`${restateAdmin}/services`).catch(() => undefined)

@@ -1,5 +1,5 @@
 import { createGrid, ModuleRegistry, AllCommunityModule, themeAlpine } from 'ag-grid-community';
-import { TradeStatus } from '../model/enums.ts';
+import { TradeStatus } from '../backend/enums.ts';
 import { Operation, gql, subscribe } from './graphql.js';
 import { requestTrade, answerRequest } from './requests.js';
 
@@ -12,7 +12,6 @@ const REQUESTS = 'requests';
 const POSITION_KEY = 'instrument_id';
 const TRADE_KEY = 'id';
 
-// Each position's limits, which come joined to it from the limits view
 const LIMITS = 'limits';
 
 // The buttons a pending trade has, and the status each one sets
@@ -40,8 +39,7 @@ const tradesColumnConfig = getTradesColumnConfig();
 const tradesFields = Object.keys(tradesColumnConfig);
 const tradesGridApi = createTradesGrid();
 
-// Setup requests grid, which holds every position's requests and shows the selected position's. A
-// request is a trade that isn't booked, from the requests view, with a trade's fields and its status.
+// Setup requests grid, which holds every position's requests and shows the selected position's
 const requestsGridApi = createRequestsGrid();
 
 // The selected position's key, which the trades and requests grids filter by
@@ -61,10 +59,7 @@ let ticketId = crypto.randomUUID();
 buyButton.addEventListener('click', () => sendRequest(1));
 sellButton.addEventListener('click', () => sendRequest(-1));
 
-// One subscription for the whole page: the positions, each joined to its limits, with its booked
-// trades and its requests, each timestamp as one message. The trades are those with the booked status,
-// and the requests leave out those still being checked. The page passes both statuses in from the
-// model's enums.
+// One subscription for the whole page
 const POSITIONS_SUBSCRIPTION = gql`
   subscription Positions($booked: trade_status!, $requested: trade_status!) {
     positions {
@@ -109,9 +104,8 @@ function selectPosition(position) {
   symbolSelect.value = position[POSITION_KEY];
 }
 
-// Offers the positions' instruments in the ticket, by symbol, sorted. Each option's value is the
-// instrument's id. The options are replaced only when the instruments change, and the one chosen stays
-// chosen.
+// Offers the positions' instruments in the ticket. The options are replaced only when the instruments
+// change, and the one chosen stays chosen.
 function offerSymbols() {
   const instruments = new Map();
   positionsGridApi.forEachNode((node) => instruments.set(String(node.data[POSITION_KEY]), node.data.symbol));
@@ -122,7 +116,6 @@ function offerSymbols() {
   if (instruments.has(chosen)) symbolSelect.value = chosen;
 }
 
-// Sends the ticket's request: Buy as +quantity, Sell as -quantity. Both buttons are off until the reply.
 async function sendRequest(sign) {
   if (!symbolSelect.reportValidity() || !quantityInput.reportValidity()) return;
   const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber };
@@ -152,14 +145,12 @@ async function sendAnswer(id, status, buttons) {
   }
 }
 
-// Shows the ticket's status text, an error in red
 function showStatus(text, isError = false) {
   ticketStatus.textContent = text;
   ticketStatus.classList.toggle('error', isError);
 }
 
-// Turns updates into a grid transaction: an INSERT adds its row, an UPDATE with data replaces the row,
-// an UPDATE without data changes nothing here, and a DELETE removes the row by its key
+// Turns updates into a grid transaction
 function toTransaction(updates, keyField) {
   const transaction = { add: [], update: [], remove: [] };
   for (const { operation, key, data } of updates) {
@@ -180,12 +171,10 @@ function getRequestsColumns() {
   const trade = tradesColumnConfig;
   return [
     { field: TRADE_KEY, ...trade[TRADE_KEY] },
-    // When the request was made, newest first. A trade's time only moves when it is booked, and a
-    // booked trade isn't a request.
+    // When the request was made. A trade's time only moves when it is booked, and a booked trade isn't
+    // a request.
     { field: 'executed_at', ...trade.executed_at, headerName: 'Requested At' },
     {
-      // A trade's quantity is positive for a buy and negative for a sell. Here the side is spelled
-      // out, and the quantity is shown without its sign.
       headerName: 'Side',
       valueGetter: params => params.data.quantity > 0 ? 'Buy' : 'Sell',
       cellStyle: params => ({ color: signColor(params.data.quantity) })
@@ -197,8 +186,8 @@ function getRequestsColumns() {
     },
     { field: 'price', ...trade.price },
     {
-      // The quantity times the price, which is what the limit and the approval size are measured in.
-      // Signed and coloured as a position's P&L is: a buy adds to the market value, a sell takes away.
+      // The limit and the approval size are measured in notional. A buy adds to the market value, and a
+      // sell takes away.
       headerName: 'Notional',
       valueGetter: params => params.data.quantity * params.data.price,
       ...getPnlColumnConfig()
@@ -221,7 +210,7 @@ function getRequestsColumns() {
   ];
 }
 
-// Approve and Reject buttons for a trade that is pending, and nothing for any other
+// The answer buttons for a pending trade, and nothing for any other
 function getAnswerButtons(params) {
   if (params.value !== TradeStatus.Pending) return null;
   const cell = document.createElement('span');
@@ -265,9 +254,6 @@ function getPositionsColumnConfig() {
   };
 }
 
-// A position's limits: the share of the limit that is used, what is pending on each side, and what is
-// left to buy and to sell. A pending buy or sell shows in its own colour, and what's available turns
-// red once nothing is left.
 function getLimitsColumnConfig() {
   const available = { valueFormatter: formatDollars, cellStyle: params => ({ color: params.value <= 0 ? 'red' : 'black' }) };
   return {
@@ -301,8 +287,7 @@ function getTradesColumnConfig() {
   };
 }
 
-// The share of a limit that is used, as a bar that fills from the left with the percentage on it. The
-// bar is green, amber from 80%, and red from 100%.
+// The share of a limit that is used, as a bar that fills from the left with the percentage on it
 function getUsedBar(params) {
   if (params.value == null) return null;
   const share = Math.max(0, params.value);
@@ -318,8 +303,6 @@ function getUsedBar(params) {
   return bar;
 }
 
-// A cell's number as text: a price to the cent, a quantity with its thousands marked, and dollars
-// such as $1,234.50. An empty cell stays empty.
 function formatPrice(params) {
   return params.value != null ? Number(params.value).toFixed(2) : '';
 }
@@ -334,7 +317,6 @@ function formatDollars(params) {
     : '';
 }
 
-// The colour of a number by its sign: green above zero, red below
 function signColor(value) {
   return value > 0 ? 'green' : value < 0 ? 'red' : 'black';
 }
@@ -347,8 +329,8 @@ function getPnlColumnConfig() {
   };
 }
 
-// A grid with the settings all three share: the theme, columns that fit its width, rows known by
-// their key, and a line of text while it has no rows, or none that match its filter
+// A grid with the settings all three share, and a line of text while it has no rows, or none that
+// match its filter
 function createAppGrid(selector, keyField, emptyText, options) {
   return createGrid(document.querySelector(selector), {
     overlayNoRowsTemplate: `<span style="padding: 10px">${emptyText}</span>`,
@@ -368,7 +350,7 @@ function createAppGrid(selector, keyField, emptyText, options) {
 
 function createPositionsGrid() {
   return createAppGrid('#positions-grid', POSITION_KEY, 'No positions yet', {
-    // Two groups under shared headers: the position, then its limits, which are a nested row
+    // The limits come nested in each position's row
     columnDefs: [
       {
         headerName: 'Position',

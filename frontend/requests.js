@@ -1,5 +1,4 @@
-// The calls that book a trade: the trades table's mutations, through the gateway. Each throws the
-// gateway's message if it fails.
+// The trades table's mutations, which book a trade
 import { gql, mutate } from './graphql.js';
 
 const INSERT_TRADE = gql`
@@ -14,14 +13,12 @@ const UPDATE_TRADE = gql`
   }
 `;
 
-// Asks for a trade to be booked, by inserting it. The quantity is signed: positive buys, negative
-// sells. The id is the request's own, so the same request sent again books nothing more. What happens
-// next comes as the trade's status.
+// Asks for a trade to be booked
 export async function requestTrade(id, { instrument_id, quantity }) {
   await mutate(INSERT_TRADE, { object: { id, instrument_id, quantity } });
 }
 
-// Answers a trade that is waiting for approval, by setting its status: Booked or Rejected
+// Answers a trade that is waiting for approval, by setting its status
 export async function answerRequest(id, status) {
   await mutate(UPDATE_TRADE, { id, status });
 }

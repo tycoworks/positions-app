@@ -12,24 +12,34 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
+It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, and tilt. Then:
+
 ```
-docker compose up -d
+ctlptl apply -f environment/cluster.yaml
+tilt up
+```
+
+and in another terminal:
+
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Restate's UI is at http://localhost:9070.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
-## Tests
+## Testing it
 
-To run the tests, on a freshly started stack:
+With the stack up:
 
 ```
 cd test
 npm install
 npm test
 ```
+
+They take about 100 s, and kill the handlers and Restate along the way.
 
 ## Versions
 
@@ -39,9 +49,11 @@ npm test
 
 ## Tested with
 
-- Postgres 17
+- Postgres 19
 - Materialize v26.49
 - tycostream v0.6.1
 - Restate v1.8.1
 - Hive Gateway v2.15.8
-- Floci v2.4.0
+- Kind v0.33.0, with Kubernetes v1.37.0
+- CloudNativePG 1.31.0
+- Restate operator 3.4.1

@@ -1,0 +1,36 @@
+# The handlers, from server.ts. Restate's operator runs them, and tells Restate where they are.
+# Each change to the pods is a new version: Restate sends new work to it, and lets the old one finish
+# what it started.
+apiVersion: restate.dev/v1beta1
+kind: RestateDeployment
+metadata:
+  name: handlers
+  namespace: positions-app
+spec:
+  restate:
+    register:
+      cluster: restate
+  selector:
+    matchLabels:
+      app: handlers
+  template:
+    metadata:
+      labels:
+        app: handlers
+    spec:
+      containers:
+        - name: handlers
+          image: positions-app-handlers
+          ports:
+            - name: restate
+              containerPort: 9080
+          envFrom:
+            - prefix: CONNECTION_MATERIALIZE_
+              configMapRef:
+                name: materialize
+          env:
+            - {name: CONNECTION_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
+            - {name: CONNECTION_POSTGRES_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
+            - {name: CONNECTION_POSTGRES_DATABASE, valueFrom: {secretKeyRef: {name: postgres-app, key: dbname}}}
+            - {name: CONNECTION_POSTGRES_USERNAME, valueFrom: {secretKeyRef: {name: postgres-app, key: username}}}
+            - {name: CONNECTION_POSTGRES_LOGIN_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-app, key: password}}}

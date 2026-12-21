@@ -1,0 +1,5 @@
+# The app's namespace, which the systems share with it
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: positions-app

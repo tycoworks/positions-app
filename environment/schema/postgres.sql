@@ -1,5 +1,8 @@
--- The record: the tables the views read, in Postgres, with some fake data. Materialize reads every
--- change to them through the publication at the foot of the file.
+-- The record: positions-app's tables in Postgres, with some fake data. Loading it starts again from
+-- nothing.
+
+DROP PUBLICATION IF EXISTS record;
+DROP TABLE IF EXISTS instruments, trades, limit_rules, market_data;
 
 CREATE TABLE instruments (
   id integer PRIMARY KEY,
@@ -8,12 +11,12 @@ CREATE TABLE instruments (
 );
 
 CREATE TABLE trades (
-  id text PRIMARY KEY,        -- for a trade booked from the page, its request's id
+  id text PRIMARY KEY,
   instrument_id integer,
   quantity integer NOT NULL,  -- positive for a buy, negative for a sell
   price numeric NOT NULL,
   executed_at timestamp NOT NULL,
-  status text NOT NULL        -- Requested, Pending, Booked, Rejected or Expired
+  status text NOT NULL
 );
 
 -- The rules that limit trading in each instrument.
@@ -24,8 +27,7 @@ CREATE TABLE limit_rules (
   approval_wait_seconds integer NOT NULL   -- how long such a trade waits for an answer before it expires
 );
 
--- The price feed. In post 1 it was Alpaca's trade prints, brought in through Estuary; here the
--- simulator (data.sh) fills it.
+-- The price feed.
 CREATE TABLE market_data (
   symbol text NOT NULL,
   price numeric NOT NULL,

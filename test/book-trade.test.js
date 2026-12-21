@@ -1,5 +1,5 @@
-// Checks that a trade is booked once, whatever dies on the way. They run against the stack Compose
-// started, trade GOOG and MSFT, and leave each position where they found it:
+// Checks that a trade is booked once, whatever dies on the way. They run against the stack tilt up
+// started on Kind, trade GOOG and MSFT, and leave each position where they found it:
 //
 //   cd test && npm install && npm test
 //
@@ -16,6 +16,10 @@ import pg from 'pg';
 const GATEWAY = 'http://localhost:4000/graphql';
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
+const CLUSTER = 'positions-app'; // the Kind cluster, and the namespace the app runs in
+const HANDLERS_PODS = 'app=handlers';
+const RESTATE_PODS = 'app.kubernetes.io/name=restate';
+const HOLDS = "holds a handler by deploying a changed copy, which waits for a fault tool on Kubernetes";
 const NO_INSTRUMENT = 999_999; // an id no instrument has
 
 // The trades table's mutations, as the page sends them through the gateway
@@ -29,7 +33,7 @@ const UPDATE_TRADE = `
     update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
   }
 `;
-// The limits each instrument has in model/tables.sql
+// The limits each instrument has in environment/schema/postgres.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
 
@@ -45,31 +49,33 @@ const UPDATE_STARTS = 'async function updateTrade(id, status) {\n';
 const HOLD_SECONDS = 10;
 const CHECK_SECONDS = 4; // what one check may take, as each of its two reads waits about a second for Materialize
 const DEPLOY_SECONDS = 15; // what deploying the changed function may take, before its hold starts to count
-const TEST_APPROVAL_WAIT = 15; // seconds: long enough to answer a trade after restarting Restate
+const TEST_APPROVAL_WAIT = 45; // seconds: long enough to answer a trade once Restate is back in its Service after a restart
 
 const root = new URL('..', import.meta.url).pathname;
-// The tests read and change the trades and limit rules in the record, in Postgres, and read the views
-// in Materialize, as compose.yaml names them. They read the views as the function does, with real-time
-// recency, so each read waits for every change to the record before it.
+// The tests read and change the trades and limit rules in the record, in Postgres, with the app's
+// login, and read the views in Materialize, on the ports tilt up forwards to the Mac. They read the
+// views as the function does, with real-time recency, so each read waits for every change to the
+// record before it.
 const database = new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' });
-const record = new pg.Pool({ host: 'localhost', port: 5432, user: 'postgres', password: 'postgres', database: 'postgres' });
+const login = secret('postgres-app');
+const record = new pg.Pool({ host: 'localhost', port: 5432, user: login.username, password: login.password, database: login.dbname });
 const requests = []; // every request the tests make
 let approvalWait; // seconds, as the tests set it
 let approvalWaits; // each instrument's approval wait before the tests, to put back
-let deployed; // the function Restate sends its work to, as an AWS name
 let instruments; // each symbol's instrument id
 let large; // GOOG shares worth just enough to need approval
 
 before(async () => {
+  // Restate's operator marks the handlers Ready once Restate sends them new calls, which from empty can
+  // be after their pod is ready
+  kubectl('--namespace', CLUSTER, 'wait', 'restatedeployment/handlers', '--for=condition=Ready', '--timeout=60s');
   ({ rows: approvalWaits } = await record.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
   await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
   approvalWait = TEST_APPROVAL_WAIT;
   instruments = Object.fromEntries((await sql(record, 'SELECT symbol, id FROM instruments')).map((row) => [row.symbol, row.id]));
-  const { deployment_id: id } = await admin('services/trades');
-  deployed = (await admin('deployments')).deployments.find((deployment) => deployment.id === id).arn;
   for (const symbol of ['GOOG', 'MSFT']) {
     const { value } = await position(symbol);
-    assert.ok(Math.abs(value) < 350_000, `${symbol} is too near its limit. Start a fresh stack: docker compose down && docker compose up -d`);
+    assert.ok(Math.abs(value) < 350_000, `${symbol} is too near its limit. Reset the demo's data: tilt trigger schema`);
   }
   large = shares(APPROVAL_OVER + 5_000, (await position('GOOG')).price);
 });
@@ -207,9 +213,11 @@ test('with Restate killed while a trade is pending, approving it books it once',
   const { net } = await position('GOOG');
   const id = await request('GOOG', large);
   await becomes(id, 'Pending');
-  compose('kill', 'restate');
-  await sleep(2000);
-  compose('start', 'restate');
+  const { uid } = pod('restate', RESTATE_PODS);
+  kill('restate', RESTATE_PODS);
+  // Back once a new pod is ready, so its Service sends to it, as the gateway's calls go
+  await until(async () => pod('restate', RESTATE_PODS).uid !== uid && pod('restate', RESTATE_PODS).ready, 60, 'Restate never came back');
+  // and on the Mac's port, once the port-forward has found the new pod
   await until(async () => (await fetch(`${RESTATE}/restate/health`).catch(() => ({}))).ok, 30);
   await answer(id, 'Booked');
   await becomes(id, 'Booked', 30);
@@ -221,7 +229,7 @@ test('with Restate killed while a trade is pending, approving it books it once',
   assert.equal((await position('GOOG')).net, net);
 });
 
-test("with the function killed straight after a request's INSERT commits, the step runs again and leaves one trade", { timeout: 240_000 }, async () => {
+test("with the function killed straight after a request's INSERT commits, the step runs again and leaves one trade", { timeout: 240_000, skip: HOLDS }, async () => {
   // A function that stops for good after an INSERT that wrote a row, and not after one that found it there
   const stopped = [
     [INSERT_STARTS, INSERT_STARTS.replace('await', 'const written = await')],
@@ -239,7 +247,7 @@ test("with the function killed straight after a request's INSERT commits, the st
   await becomes(await request('GOOG', -10), 'Booked'); // put it back
 });
 
-test("with the function killed between a request's row and its outcome, the retry finishes it, and the next request waits for it", { timeout: 240_000 }, async () => {
+test("with the function killed between a request's row and its outcome, the retry finishes it, and the next request waits for it", { timeout: 240_000, skip: HOLDS }, async () => {
   const { net, value, price } = await position('MSFT');
   const side = value < 0 ? -1 : 1;
   const room = POSITION_LIMIT - Math.abs(value);
@@ -262,7 +270,7 @@ test("with the function killed between a request's row and its outcome, the retr
   assert.equal((await position('MSFT')).net, net);
 });
 
-test('a request waits unwritten while the one before it finishes, and is then decided with it counted', { timeout: 240_000 }, async () => {
+test('a request waits unwritten while the one before it finishes, and is then decided with it counted', { timeout: 240_000, skip: HOLDS }, async () => {
   const { net, value, price } = await position('MSFT');
   const side = value < 0 ? -1 : 1;
   const room = POSITION_LIMIT - Math.abs(value);
@@ -284,7 +292,7 @@ test('a request waits unwritten while the one before it finishes, and is then de
   assert.equal((await position('MSFT')).net, net);
 });
 
-test('a rejected request is not counted against the request after it', { timeout: 240_000 }, async () => {
+test('a rejected request is not counted against the request after it', { timeout: 240_000, skip: HOLDS }, async () => {
   const { net, value, price } = await position('MSFT');
   const side = value < 0 ? -1 : 1;
   const room = POSITION_LIMIT - Math.abs(value);
@@ -310,7 +318,7 @@ for (const { name, hold, quantity, stop } of [
   { name: "cancelled while it writes a large trade's outcome", hold: () => holdOutcome('Pending', HOLD_SECONDS), quantity: () => large, stop: 'cancel' },
   { name: "killed while it writes a large trade's outcome", hold: () => holdOutcome('Pending', HOLD_SECONDS), quantity: () => large, stop: 'kill' },
 ]) {
-  test(`a check ${name} leaves its request Rejected, and the next request is booked`, { timeout: 240_000 }, async () => {
+  test(`a check ${name} leaves its request Rejected, and the next request is booked`, { timeout: 240_000, skip: HOLDS }, async () => {
     const { net } = await position('GOOG');
     await withChanged([hold()], async () => {
       const id = await request('GOOG', quantity());
@@ -455,6 +463,8 @@ async function withChanged(changes, body) {
     assert.equal(bundle.split(place).length, 2, `${BUNDLE} has changed, so this test needs the new place to stop it`);
     bundle = bundle.replace(place, () => replacement);
   }
+  const { deployment_id: id } = await admin('services/trades');
+  const deployed = (await admin('deployments')).deployments.find((deployment) => deployment.id === id).arn;
   const name = `book-trade-${randomUUID().slice(0, 8)}`;
   writeFileSync(`${root}${BUNDLES}/${name}.js`, bundle);
   try {
@@ -466,10 +476,32 @@ async function withChanged(changes, body) {
   }
 }
 
-// Kills the containers Floci is running functions in. It starts one again for the next call.
+// Kills the handlers' pods
 function killFunction() {
-  const containers = docker('ps', '-q', '--filter', 'label=io.floci.service=lambda').split('\n').filter(Boolean);
-  if (containers.length) docker('kill', ...containers);
+  kill(CLUSTER, HANDLERS_PODS);
+}
+
+// Deletes the pods with this label for immediate shutdown, and waits until they're gone, so a
+// StatefulSet never runs two at once. Their controller starts new ones, with none of the old ones'
+// restarts to back off from.
+function kill(namespace, selector) {
+  kubectl('--namespace', namespace, 'delete', 'pods', '-l', selector, '--now');
+}
+
+// The first pod with this label, and whether it's ready
+function pod(namespace, selector) {
+  const [found] = JSON.parse(kubectl('--namespace', namespace, 'get', 'pods', '-l', selector, '-o', 'json')).items;
+  return { uid: found?.metadata.uid, ready: found?.status.conditions?.some((condition) => condition.type === 'Ready' && condition.status === 'True') ?? false };
+}
+
+// A Secret's values, in the app's namespace
+function secret(name) {
+  const data = JSON.parse(kubectl('--namespace', CLUSTER, 'get', 'secret', name, '-o', 'jsonpath={.data}'));
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Buffer.from(value, 'base64').toString()]));
+}
+
+function kubectl(...args) {
+  return execFileSync('kubectl', ['--context', `kind-${CLUSTER}`, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 // Asks Restate's admin API for something, or tells it to do something, and gives its reply
