@@ -1,6 +1,53 @@
-actions: []
+actions:
+  - name: answer_request
+    definition:
+      kind: synchronous
+      handler: '{{RESTATE_INGRESS_URL}}'
+      request_transform:
+        body:
+          action: transform
+          template: '{"pk_columns": {"id": {{$body.input.id}}}, "_set": {"status": {{$body.input.status}}}}'
+        method: POST
+        template_engine: Kriti
+        url: '{{$base_url}}/trades_mutations/update_trades_by_pk'
+        version: 2
+      response_transform:
+        body:
+          action: transform
+          template: "true"
+        template_engine: Kriti
+        version: 2
+    comment: Answers a trade waiting for approval, through Restate
+  - name: request_trade
+    definition:
+      kind: synchronous
+      handler: '{{RESTATE_INGRESS_URL}}'
+      request_transform:
+        body:
+          action: transform
+          template: '{"object": {"id": {{$body.input.id}}, "instrument_id": {{$body.input.instrument_id}}, "quantity": {{$body.input.quantity}}}}'
+        method: POST
+        template_engine: Kriti
+        url: '{{$base_url}}/trades_mutations/insert_trades_one'
+        version: 2
+      response_transform:
+        body:
+          action: transform
+          template: "true"
+        template_engine: Kriti
+        version: 2
+    comment: Asks for a trade under the client's id, which the handlers check and book through Restate. The same id sent again books nothing more.
 custom_types:
-  enums: []
+  enums:
+    - name: trade_answer
+      description: The statuses a pending trade's answer can set
+      values:
+        - description: Approves it
+          is_deprecated: null
+          value: Booked
+        - description: Rejects it
+          is_deprecated: null
+          value: Rejected
   input_objects: []
   objects: []
   scalars: []

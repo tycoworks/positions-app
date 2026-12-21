@@ -37,6 +37,8 @@ spec:
             - {name: LOGIN_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-app, key: password}}}
             - name: HASURA_GRAPHQL_METADATA_DATABASE_URL
               value: postgres://$(LOGIN_USERNAME):$(LOGIN_PASSWORD)@$(LOGIN_HOST):$(LOGIN_PORT)/hasura
+            # Where the actions' handler, Restate, takes calls
+            - {name: RESTATE_INGRESS_URL, value: "http://restate.restate:8080"}
             - {name: HASURA_GRAPHQL_ENABLE_CONSOLE, value: "true"}
             # If the metadata names a table or view the database doesn't have yet, Hasura exits at start,
             # and Kubernetes starts it again

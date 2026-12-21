@@ -1,5 +1,6 @@
 // Checks that a trade is booked once, whatever dies on the way. They run against the stack tilt up
-// started on Kind, trade GOOG and MSFT, and leave each position where they found it:
+// started on Kind, through whichever backend it named, trade GOOG and MSFT, and leave each position
+// where they found it:
 //
 //   cd test && npm install && npm test
 //
@@ -12,7 +13,6 @@ import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 
-const GATEWAY = 'http://localhost:4000/graphql';
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
 const CLUSTER = 'positions-app'; // the Kind cluster, and the namespace the app runs in
@@ -20,17 +20,40 @@ const HANDLERS_PODS = 'app=handlers';
 const RESTATE_PODS = 'app.kubernetes.io/name=restate';
 const NO_INSTRUMENT = 999_999; // an id no instrument has
 
-// The trades table's mutations, as the page sends them through the gateway
-const INSERT_TRADE = `
-  mutation InsertTrade($object: trades_insert_input!) {
-    insert_trades_one(input: { object: $object })
-  }
-`;
-const UPDATE_TRADE = `
-  mutation UpdateTrade($id: String!, $status: trade_status!) {
-    update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
-  }
-`;
+// The backend tilt up named, and its API, with the mutations the page sends it
+const BACKEND = kubectl('--namespace', CLUSTER, 'get', 'configmap', 'backend', '-o', 'jsonpath={.data.NAME}');
+const API = {
+  // The gateway, with the trades table's mutations
+  tycoworks: {
+    url: 'http://localhost:4000/graphql',
+    request: `
+      mutation InsertTrade($object: trades_insert_input!) {
+        insert_trades_one(input: { object: $object })
+      }
+    `,
+    requestVariables: (trade) => ({ object: trade }),
+    answer: `
+      mutation UpdateTrade($id: String!, $status: trade_status!) {
+        update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
+      }
+    `,
+  },
+  // Hasura, with an action for each
+  hasura: {
+    url: 'http://localhost:4000/v1/graphql',
+    request: `
+      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!) {
+        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity)
+      }
+    `,
+    requestVariables: (trade) => trade,
+    answer: `
+      mutation AnswerRequest($id: String!, $status: trade_answer!) {
+        answer_request(id: $id, status: $status)
+      }
+    `,
+  },
+}[BACKEND];
 // The limits each instrument has in environment/schema/postgres.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
@@ -42,12 +65,14 @@ const HOLD_SECONDS = 2 * CHECK_SECONDS; // long enough for a check that isn't he
 const TEST_APPROVAL_WAIT = 45; // seconds: long enough to answer a trade once Restate is back in its Service after a restart
 
 // The tests read and change the trades and limit rules in the record, in Postgres, with the app's
-// login, and read the views in Materialize, on the ports tilt up forwards to the Mac. They read the
-// views as the function does, with real-time recency, so each read waits for every change to the
-// record before it.
-const database = new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' });
+// login, on the ports tilt up forwards to localhost. They read the views where the handlers do: in
+// Materialize for tycoworks, with real-time recency, so each read waits for every change to the record
+// before it, and in Postgres beside the record for hasura.
 const login = secret('postgres-app');
 const record = new pg.Pool({ host: 'localhost', port: 5432, user: login.username, password: login.password, database: login.dbname });
+const database = BACKEND === 'tycoworks'
+  ? new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' })
+  : record;
 const requests = []; // every request the tests make
 let approvalWait; // seconds, as the tests set it
 let approvalWaits; // each instrument's approval wait before the tests, to put back
@@ -73,8 +98,7 @@ after(async () => {
   for (const { instrument_id, approval_wait_seconds } of approvalWaits ?? []) {
     await record.query('UPDATE limit_rules SET approval_wait_seconds = $1 WHERE instrument_id = $2', [approval_wait_seconds, instrument_id]);
   }
-  await database.end();
-  await record.end();
+  for (const pool of new Set([database, record])) await pool.end();
 });
 
 test('a change to the record is in the next read of the views', async () => {
@@ -117,9 +141,9 @@ test("a request that can't be a trade is turned away, and nothing is written", a
   await until(async () => (await state(id)) === 'Invalid', 15);
   assert.deepEqual(await statuses(id), []);
 
-  // A quantity that isn't a whole number is turned away at the gateway, by the mutation's types
-  const errors = await graphql(INSERT_TRADE, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 } });
-  assert.equal(errors.length, 1, 'the gateway took a quantity that is not a whole number');
+  // A quantity that isn't a whole number is turned away by the API, by the mutation's types
+  const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 }));
+  assert.equal(errors.length, 1, 'the API took a quantity that is not a whole number');
 });
 
 test('a trade that would pass the limit is rejected', async () => {
@@ -158,8 +182,9 @@ test('a large trade is pending until approved, and counts towards the limit mean
   const other = await request('GOOG', shares(POSITION_LIMIT - value - (large * price) / 2, price));
   await becomes(other, 'Rejected');
 
-  // A status that no answer sets is turned away, by the machine, which has no event for it
-  assert.equal((await graphql(UPDATE_TRADE, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
+  // A status that no answer sets is turned away, by the machine, which has no event for it, or by the
+  // API's types
+  assert.equal((await graphql(API.answer, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
   await becomes(id, 'Pending');
 
   await answer(id, 'Booked');
@@ -204,9 +229,9 @@ test('with Restate killed while a trade is pending, approving it books it once',
   await becomes(id, 'Pending');
   const { uid } = pod('restate', RESTATE_PODS);
   kill('restate', RESTATE_PODS);
-  // Back once a new pod is ready, so its Service sends to it, as the gateway's calls go
+  // Back once a new pod is ready, so its Service sends to it, as the API's calls go
   await until(async () => pod('restate', RESTATE_PODS).uid !== uid && pod('restate', RESTATE_PODS).ready, 60, 'Restate never came back');
-  // and on the Mac's port, once the port-forward has found the new pod
+  // and on localhost's port, once the port-forward has found the new pod
   await until(async () => (await fetch(`${RESTATE}/restate/health`).catch(() => ({}))).ok, 30);
   await answer(id, 'Booked');
   await becomes(id, 'Booked', 30);
@@ -296,20 +321,20 @@ async function request(symbol, quantity, id = randomUUID()) {
   return id;
 }
 
-// Inserts a trade, through the gateway
+// Asks for a trade, through the API
 async function insert(id, instrument_id, quantity) {
-  assert.deepEqual(await graphql(INSERT_TRADE, { object: { id, instrument_id, quantity } }), []);
+  assert.deepEqual(await graphql(API.request, API.requestVariables({ id, instrument_id, quantity })), []);
 }
 
-// Answers a trade that is waiting for approval, through the gateway, by setting its status: Booked or
+// Answers a trade that is waiting for approval, through the API, by setting its status: Booked or
 // Rejected
 async function answer(id, status) {
-  assert.deepEqual(await graphql(UPDATE_TRADE, { id, status }), []);
+  assert.deepEqual(await graphql(API.answer, { id, status }), []);
 }
 
-// Sends a GraphQL operation to the gateway, and gives its errors' messages
+// Sends a GraphQL operation to the API, and gives its errors' messages
 async function graphql(query, variables) {
-  const response = await fetch(GATEWAY, {
+  const response = await fetch(API.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ query, variables }),

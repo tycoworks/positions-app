@@ -1,0 +1,20 @@
+type Mutation {
+  answer_request(
+    id: String!
+    status: trade_answer!
+  ): Boolean!
+}
+
+type Mutation {
+  request_trade(
+    id: String!
+    instrument_id: Int!
+    quantity: Int!
+  ): Boolean!
+}
+
+""" The statuses a pending trade's answer can set """ enum trade_answer {
+  """ Approves it """ Booked
+  """ Rejects it """ Rejected
+}
+
