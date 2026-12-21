@@ -369,6 +369,7 @@ input trades_insert_input @source(name: "trades_insert_input_Input", subgraph: "
   id: String!
   instrument_id: Int!
   quantity: Int!
+  price: Float!
 }
 
 input bigint_comparison_exp @join__type(graph: VIEWS)  {

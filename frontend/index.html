@@ -49,7 +49,7 @@
     #ticket select, #ticket input, #ticket button {
       font: inherit;
     }
-    #ticket-quantity {
+    #ticket-quantity, #ticket-price {
       width: 80px;
     }
     #ticket-buy, #ticket-sell {
@@ -84,6 +84,7 @@
   <div id="ticket">
     <select id="ticket-symbol" aria-label="Symbol" required></select>
     <input id="ticket-quantity" aria-label="Quantity" type="number" value="100" min="1" step="1" required>
+    <input id="ticket-price" aria-label="Price" type="number" min="0.01" step="any" placeholder="Price" required>
     <button id="ticket-buy">Buy</button>
     <button id="ticket-sell">Sell</button>
     <span id="ticket-status"></span>

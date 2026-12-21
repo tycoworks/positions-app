@@ -42,8 +42,8 @@ const API = {
   hasura: {
     url: 'http://localhost:4000/v1/graphql',
     request: `
-      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!) {
-        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity)
+      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!, $price: Float!) {
+        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity, price: $price)
       }
     `,
     requestVariables: (trade) => trade,
@@ -128,7 +128,7 @@ test('a request under an id Restate has forgotten is turned away, and the next r
   const id = await request('GOOG', 10);
   await becomes(id, 'Booked');
   // Starts the machine again, as the insert does once Restate no longer keeps the id as its idempotency key
-  await call(`trades/${id}/create`, { instrumentId: instruments.GOOG, quantity: 10 });
+  await call(`trades/${id}/create`, { instrumentId: instruments.GOOG, quantity: 10, price: await lastPrice('GOOG') });
   await until(async () => (await state(id)) === 'Invalid', 15, 'the request under a used id was not turned away');
   assert.deepEqual(await statuses(id), ['Booked']);
   await becomes(await request('GOOG', -10), 'Booked'); // not held up by it
@@ -137,12 +137,12 @@ test('a request under an id Restate has forgotten is turned away, and the next r
 
 test("a request that can't be a trade is turned away, and nothing is written", async () => {
   const id = randomUUID();
-  await insert(id, NO_INSTRUMENT, 10);
+  await insert(id, NO_INSTRUMENT, 10, 100);
   await until(async () => (await state(id)) === 'Invalid', 15);
   assert.deepEqual(await statuses(id), []);
 
   // A quantity that isn't a whole number is turned away by the API, by the mutation's types
-  const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 }));
+  const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') }));
   assert.equal(errors.length, 1, 'the API took a quantity that is not a whole number');
 });
 
@@ -314,16 +314,23 @@ test('every request left exactly one trade, and none is still requested or pendi
   assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || trade.status === 'Pending' || trade.status === 'Requested'), []);
 });
 
-// Asks for a trade, under a new id or the one given, and gives the id back
+// Asks for a trade at its instrument's last price, as the page does, under a new id or the one given,
+// and gives the id back
 async function request(symbol, quantity, id = randomUUID()) {
-  await insert(id, instruments[symbol], quantity);
+  await insert(id, instruments[symbol], quantity, await lastPrice(symbol));
   if (!requests.includes(id)) requests.push(id);
   return id;
 }
 
 // Asks for a trade, through the API
-async function insert(id, instrument_id, quantity) {
-  assert.deepEqual(await graphql(API.request, API.requestVariables({ id, instrument_id, quantity })), []);
+async function insert(id, instrument_id, quantity, price) {
+  assert.deepEqual(await graphql(API.request, API.requestVariables({ id, instrument_id, quantity, price })), []);
+}
+
+// An instrument's last price, from the views in Postgres, which both backends have
+async function lastPrice(symbol) {
+  const [row] = await sql(record, 'SELECT latest_price FROM positions WHERE symbol = $1', [symbol]);
+  return Number(row.latest_price);
 }
 
 // Answers a trade that is waiting for approval, through the API, by setting its status: Booked or
@@ -426,7 +433,7 @@ async function held(symbol, quantity, at, body) {
       await request(symbol, quantity, id);
       await waiting('insert into "trades"');
     } else {
-      await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, (await position(symbol)).price]);
+      await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, await lastPrice(symbol)]);
       await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
       await request(symbol, quantity, id);
       await waiting('update "trades"');

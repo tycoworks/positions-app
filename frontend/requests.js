@@ -13,8 +13,8 @@ const REQUEST_TRADE = {
   },
   [Backend.Hasura]: {
     mutation: gql`
-      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!) {
-        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity)
+      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!, $price: Float!) {
+        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity, price: $price)
       }
     `,
     variables: (trade) => trade,
@@ -34,10 +34,10 @@ const ANSWER_REQUEST = {
   `,
 };
 
-// Asks for a trade to be booked
-export async function requestTrade(id, { instrument_id, quantity }) {
+// Asks for a trade to be booked at the price given
+export async function requestTrade(id, { instrument_id, quantity, price }) {
   const { mutation, variables } = REQUEST_TRADE[BACKEND];
-  await mutate(mutation, variables({ id, instrument_id, quantity }));
+  await mutate(mutation, variables({ id, instrument_id, quantity, price }));
 }
 
 // Answers a trade that is waiting for approval, by setting its status

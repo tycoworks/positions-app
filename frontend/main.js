@@ -48,6 +48,7 @@ let selectedPosition = null;
 // The ticket's controls
 const symbolSelect = document.querySelector('#ticket-symbol');
 const quantityInput = document.querySelector('#ticket-quantity');
+const priceInput = document.querySelector('#ticket-price');
 const buyButton = document.querySelector('#ticket-buy');
 const sellButton = document.querySelector('#ticket-sell');
 const ticketStatus = document.querySelector('#ticket-status');
@@ -58,6 +59,7 @@ let ticketId = crypto.randomUUID();
 
 buyButton.addEventListener('click', () => sendRequest(1));
 sellButton.addEventListener('click', () => sendRequest(-1));
+symbolSelect.addEventListener('change', fillPrice);
 
 // One subscription for the whole page, in each backend's form
 const POSITIONS_SUBSCRIPTIONS = {
@@ -135,6 +137,7 @@ function selectPosition(position) {
   tradesGridApi.onFilterChanged();
   requestsGridApi.onFilterChanged();
   symbolSelect.value = position[POSITION_KEY];
+  fillPrice();
 }
 
 // Offers the positions' instruments in the ticket. The options are replaced only when the instruments
@@ -147,18 +150,27 @@ function offerSymbols() {
   const chosen = symbolSelect.value;
   symbolSelect.replaceChildren(...sorted.map(([id, symbol]) => new Option(symbol, id)));
   if (instruments.has(chosen)) symbolSelect.value = chosen;
+  if (!priceInput.value) fillPrice();
 }
 
+// Puts the chosen instrument's last price in the ticket, to book at or to change. It's filled when an
+// instrument is chosen, not as prices move, so a price typed in stays.
+function fillPrice() {
+  priceInput.value = positionsGridApi.getRowNode(symbolSelect.value).data.latest_price;
+}
+
+// Books a trade of the ticket's quantity, at its price
 async function sendRequest(sign) {
-  if (!symbolSelect.reportValidity() || !quantityInput.reportValidity()) return;
-  const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber };
+  if (![symbolSelect, quantityInput, priceInput].every((control) => control.reportValidity())) return;
+  const price = priceInput.valueAsNumber;
+  const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber, price };
   const symbol = symbolSelect.selectedOptions[0].text;
   buyButton.disabled = sellButton.disabled = true;
   showStatus('Sending');
   try {
     await requestTrade(ticketId, request);
     ticketId = crypto.randomUUID();
-    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${symbol}`);
+    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${symbol} at ${price}`);
   } catch (error) {
     showStatus(error.message, true);
   } finally {

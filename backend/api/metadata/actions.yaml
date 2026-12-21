@@ -25,7 +25,7 @@ actions:
       request_transform:
         body:
           action: transform
-          template: '{"object": {"id": {{$body.input.id}}, "instrument_id": {{$body.input.instrument_id}}, "quantity": {{$body.input.quantity}}}}'
+          template: '{"object": {"id": {{$body.input.id}}, "instrument_id": {{$body.input.instrument_id}}, "quantity": {{$body.input.quantity}}, "price": {{$body.input.price}}}}'
         method: POST
         template_engine: Kriti
         url: '{{$base_url}}/trades_mutations/insert_trades_one'
@@ -36,7 +36,7 @@ actions:
           template: "true"
         template_engine: Kriti
         version: 2
-    comment: Asks for a trade under the client's id, which the handlers check and book through Restate. The same id sent again books nothing more.
+    comment: Asks for a trade at the price given, under the client's id, which the handlers check and book through Restate. The same id sent again books nothing more.
 custom_types:
   enums:
     - name: trade_answer
