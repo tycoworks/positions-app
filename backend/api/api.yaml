@@ -1,5 +1,4 @@
 # Hasura, serving the app's GraphQL API on localhost's port 4000, with its own database for its metadata.
-# There's no admin secret yet, so anyone who reaches it is admin: a demo shortcut.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
@@ -40,6 +39,10 @@ spec:
             # Where the actions' handler, Restate, takes calls
             - {name: RESTATE_INGRESS_URL, value: "http://restate.restate:8080"}
             - {name: HASURA_GRAPHQL_ENABLE_CONSOLE, value: "true"}
+            # The console and the metadata tools send the admin secret. Every other request is anonymous,
+            # a role that may read and call the actions, but has none of Hasura's generated writes.
+            - {name: HASURA_GRAPHQL_ADMIN_SECRET, valueFrom: {secretKeyRef: {name: hasura-admin, key: secret}}}
+            - {name: HASURA_GRAPHQL_UNAUTHORIZED_ROLE, value: anonymous}
             # If the metadata names a table or view the database doesn't have yet, Hasura exits at start,
             # and Kubernetes starts it again
             - {name: HASURA_GRAPHQL_DISALLOW_INCONSISTENT_METADATA, value: "true"}
@@ -65,3 +68,12 @@ spec:
     - port: 8080
       targetPort: http
       nodePort: 30080
+---
+# Hasura's admin secret. A firm would keep it in its secret store, not in the repo: a demo shortcut.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hasura-admin
+  namespace: positions-app
+stringData:
+  secret: positions-app-admin

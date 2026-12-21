@@ -98,4 +98,4 @@ if BACKEND == 'hasura':
     # Hasura, serving the API, after the schema it reads. Its actions call the handlers through Restate.
     docker_build('positions-app-api', 'backend/api', only=['metadata'])
     k8s_yaml('backend/api/api.yaml')
-    k8s_resource('api', objects=['hasura:database'], resource_deps=['schema'])
+    k8s_resource('api', objects=['hasura:database', 'hasura-admin:secret'], resource_deps=['schema'])

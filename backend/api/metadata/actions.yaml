@@ -17,6 +17,8 @@ actions:
           template: "true"
         template_engine: Kriti
         version: 2
+    permissions:
+      - role: anonymous
     comment: Answers a trade waiting for approval, through Restate
   - name: request_trade
     definition:
@@ -36,6 +38,8 @@ actions:
           template: "true"
         template_engine: Kriti
         version: 2
+    permissions:
+      - role: anonymous
     comment: Asks for a trade at the price given, under the client's id, which the handlers check and book through Restate. The same id sent again books nothing more.
 custom_types:
   enums:

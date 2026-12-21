@@ -19,7 +19,7 @@ ctlptl apply -f environment/cluster.yaml
 tilt up -- --backend=tycoworks
 ```
 
-Open http://localhost:5173. The API is on port 4000, at http://localhost:4000/graphql for `tycoworks` and http://localhost:4000/v1/graphql for `hasura`, whose console is at http://localhost:4000/console. Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
+Open http://localhost:5173. The API is on port 4000, at http://localhost:4000/graphql for `tycoworks` and http://localhost:4000/v1/graphql for `hasura`, whose console is at http://localhost:4000/console, with the admin secret in `backend/api/api.yaml`. Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
 ## Testing it
 

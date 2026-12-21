@@ -30,3 +30,8 @@ array_relationships:
         remote_table:
           name: trades
           schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns: '*'
+      filter: {}
