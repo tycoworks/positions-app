@@ -38,15 +38,17 @@ const API = {
       }
     `,
   },
-  // Hasura, with an action for each
+  // Hasura, with its own insert into the trades table, and an action for the answer
   hasura: {
     url: 'http://localhost:4000/v1/graphql',
     request: `
-      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!, $price: Float!) {
-        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity, price: $price)
+      mutation InsertTrade($object: trades_insert_input!) {
+        insert_trades_one(object: $object, on_conflict: { constraint: trades_pkey, update_columns: [] }) {
+          id
+        }
       }
     `,
-    requestVariables: (trade) => trade,
+    requestVariables: (trade) => ({ object: trade }),
     answer: `
       mutation AnswerRequest($id: String!, $status: trade_answer!) {
         answer_request(id: $id, status: $status)
@@ -135,11 +137,12 @@ test('a request under an id Restate has forgotten is turned away, and the next r
   assert.equal((await position('GOOG')).net, net);
 });
 
-test("a request that can't be a trade is turned away, and nothing is written", async () => {
+test("a request that can't be a trade is turned away, and books nothing", async () => {
   const id = randomUUID();
   await insert(id, NO_INSTRUMENT, 10, 100);
   await until(async () => (await state(id)) === 'Invalid', 15);
-  assert.deepEqual(await statuses(id), []);
+  // Through Hasura the client writes the request's row itself, so the row stays, rejected
+  assert.deepEqual(await statuses(id), BACKEND === 'hasura' ? ['Rejected'] : []);
 
   // A quantity that isn't a whole number is turned away by the API, by the mutation's types
   const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') }));
@@ -163,8 +166,9 @@ test('trades sent at once book only the ones that fit', async () => {
   const ids = await Promise.all(Array.from({ length: fit + 2 }, () => request('MSFT', quantity)));
 
   const counts = () => sql(record, 'SELECT status, count(*)::int AS trades FROM trades WHERE id = ANY($1::text[]) GROUP BY status', [ids]);
-  // A request has a row from the start of its check, as Requested, so wait until all are decided
-  await until(async () => (await counts()).reduce((sum, row) => sum + (row.status === 'Requested' ? 0 : row.trades), 0) === ids.length, ids.length * CHECK_SECONDS);
+  // A request can have a row before it's decided, Submitted or Requested, so wait until all are decided
+  const undecided = ['Submitted', 'Requested'];
+  await until(async () => (await counts()).reduce((sum, row) => sum + (undecided.includes(row.status) ? 0 : row.trades), 0) === ids.length, ids.length * CHECK_SECONDS);
   assert.deepEqual(Object.fromEntries((await counts()).map((row) => [row.status, row.trades])), { Booked: fit, Rejected: 2 });
 
   for (let i = 0; i < fit; i++) await becomes(await request('MSFT', -quantity), 'Booked'); // put it back
@@ -308,10 +312,10 @@ for (const { name, at, quantity, stop, todo } of [
   });
 }
 
-test('every request left exactly one trade, and none is still requested or pending', async () => {
+test('every request left exactly one trade, and none is still waiting', async () => {
   const trades = await sql(record, 'SELECT id, count(*)::int AS rows, max(status) AS status FROM trades WHERE id = ANY($1::text[]) GROUP BY id', [requests]);
   assert.equal(trades.length, requests.length, 'a request left no trade');
-  assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || trade.status === 'Pending' || trade.status === 'Requested'), []);
+  assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || ['Submitted', 'Requested', 'Pending'].includes(trade.status)), []);
 });
 
 // Asks for a trade at its instrument's last price, as the page does, under a new id or the one given,
@@ -350,9 +354,18 @@ async function graphql(query, variables) {
   return errors.map((error) => error.message);
 }
 
-// The state of a trade's machine, as Restate holds it
+// The state of a trade's machine, as Restate holds it. Through Hasura, a trade has none until the
+// trigger on its insert has run.
 async function state(id) {
-  return (await call(`trades/${id}/snapshot`, {})).value;
+  const response = await fetch(`${RESTATE}/restate/call/trades/${id}/snapshot`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  if (response.status === 404) return undefined;
+  const text = await response.text();
+  assert.ok(response.ok, `Restate answered ${response.status}: ${text}`);
+  return JSON.parse(text).value;
 }
 
 // Calls one of the function's handlers through Restate, and gives its reply
@@ -422,13 +435,27 @@ async function sql(pool, text, values) {
 //   it. The check finds its row written, as it does when it runs again after a crash, so its INSERT
 //   does nothing and its UPDATE waits. A check reading Postgres writes its outcome too soon after its
 //   request for the test to lock the row in between.
+// Through Hasura, any insert starts a check, by its trigger, so the test can't send the request after
+// it locks the row. It holds the check at its first read instead, of the limits, until the row is
+// locked:
+// - at 'request', the row is the client's, Submitted, and the check's UPDATE to Requested waits.
+// - at 'outcome', the test writes the row, Requested, so that UPDATE has nothing to do, and the
+//   outcome's UPDATE waits.
 // Gives the request's id.
 async function held(symbol, quantity, at, body) {
   const id = randomUUID();
   const client = await record.connect();
   try {
     await client.query('BEGIN');
-    if (at === 'request') {
+    if (BACKEND === 'hasura') {
+      await gated(async () => {
+        if (at === 'request') await request(symbol, quantity, id);
+        else await record.query(INSERT_REQUEST, [id, instruments[symbol], quantity, await lastPrice(symbol)]);
+        await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
+      });
+      if (at === 'outcome') await request(symbol, quantity, id); // writes nothing, as the row is there
+      await waiting('update "trades"');
+    } else if (at === 'request') {
       await client.query(INSERT_REQUEST, [id, instruments[symbol], quantity, 0]);
       await request(symbol, quantity, id);
       await waiting('insert into "trades"');
@@ -446,6 +473,20 @@ async function held(symbol, quantity, at, body) {
     client.release();
   }
   return id;
+}
+
+// Runs the body with the limit rules locked, so a check that starts meanwhile waits at its first read,
+// of the limits, until the body is done
+async function gated(body) {
+  const gate = await record.connect();
+  try {
+    await gate.query('BEGIN');
+    await gate.query('LOCK TABLE limit_rules IN ACCESS EXCLUSIVE MODE');
+    await body();
+  } finally {
+    await gate.query('COMMIT');
+    gate.release();
+  }
 }
 
 // Waits until a statement of the handlers' that starts with this text waits on a lock

@@ -1,5 +1,5 @@
 // The mutations that book a trade, in each backend's form. tycoworks takes the trades table's
-// mutations, and hasura takes an action for each.
+// mutations. hasura takes its own insert into the trades table, and an action for the answer.
 import { BACKEND, Backend, gql, mutate } from './graphql.js';
 
 const REQUEST_TRADE = {
@@ -12,12 +12,15 @@ const REQUEST_TRADE = {
     variables: (trade) => ({ object: trade }),
   },
   [Backend.Hasura]: {
+    // A request sent again under the same id writes nothing
     mutation: gql`
-      mutation RequestTrade($id: String!, $instrument_id: Int!, $quantity: Int!, $price: Float!) {
-        request_trade(id: $id, instrument_id: $instrument_id, quantity: $quantity, price: $price)
+      mutation InsertTrade($object: trades_insert_input!) {
+        insert_trades_one(object: $object, on_conflict: { constraint: trades_pkey, update_columns: [] }) {
+          id
+        }
       }
     `,
-    variables: (trade) => trade,
+    variables: (trade) => ({ object: trade }),
   },
 };
 

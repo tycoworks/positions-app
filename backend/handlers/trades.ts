@@ -157,8 +157,9 @@ const limitsView = pgMaterializedView("limits", {
 }).existing();
 
 // Writes a trade as a new row, Requested, at the price it was booked at, and gives the status its row
-// has. A trade for an instrument with no limits isn't written. A trade that is already written is left
-// as it is, so this is safe to repeat.
+// has. A row the client wrote first, Submitted, moves to Requested instead. A trade for an instrument
+// with no limits isn't written. A trade that is already written is otherwise left as it is, so this is
+// safe to repeat.
 export async function insertTrade(id: string, instrumentId: number, quantity: number, price: number): Promise<TradeStatus | undefined> {
   const [instrument] = await views.select().from(limitsView).where(eq(limitsView.instrumentId, instrumentId));
   if (!instrument) return undefined;
@@ -173,6 +174,10 @@ export async function insertTrade(id: string, instrumentId: number, quantity: nu
       status: TradeStatus.Requested,
     })
     .onConflictDoNothing();
+  await record
+    .update(tradesTable)
+    .set({ status: TradeStatus.Requested })
+    .where(and(eq(tradesTable.id, id), eq(tradesTable.status, TradeStatus.Submitted)));
   const [row] = await record.select({ status: tradesTable.status }).from(tradesTable).where(eq(tradesTable.id, id));
   return row.status;
 }
@@ -183,5 +188,5 @@ export async function updateTrade(id: string, status: TradeStatus): Promise<void
   await record
     .update(tradesTable)
     .set(status === TradeStatus.Booked ? { status, executedAt: sql`now()::timestamp` } : { status })
-    .where(and(eq(tradesTable.id, id), inArray(tradesTable.status, [TradeStatus.Requested, TradeStatus.Pending])));
+    .where(and(eq(tradesTable.id, id), inArray(tradesTable.status, [TradeStatus.Submitted, TradeStatus.Requested, TradeStatus.Pending])));
 }

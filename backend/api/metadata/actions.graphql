@@ -5,15 +5,6 @@ type Mutation {
   ): Boolean!
 }
 
-type Mutation {
-  request_trade(
-    id: String!
-    instrument_id: Int!
-    quantity: Int!
-    price: Float!
-  ): Boolean!
-}
-
 """ The statuses a pending trade's answer can set """ enum trade_answer {
   """ Approves it """ Booked
   """ Rejects it """ Rejected

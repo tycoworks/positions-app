@@ -15,14 +15,14 @@ CREATE TABLE trade_status (
   value text PRIMARY KEY
 );
 
-INSERT INTO trade_status VALUES ('Requested'), ('Pending'), ('Booked'), ('Rejected'), ('Expired');
+INSERT INTO trade_status VALUES ('Submitted'), ('Requested'), ('Pending'), ('Booked'), ('Rejected'), ('Expired');
 
 CREATE TABLE trades (
   id text PRIMARY KEY,
   instrument_id integer,
   quantity integer NOT NULL,  -- positive for a buy, negative for a sell
   price numeric NOT NULL,
-  executed_at timestamp NOT NULL,
+  executed_at timestamp NOT NULL DEFAULT now()::timestamp,  -- when it was requested, until it's booked
   status text NOT NULL REFERENCES trade_status
 );
 

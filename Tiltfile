@@ -95,7 +95,8 @@ if BACKEND == 'tycoworks':
     k8s_resource('gateway', resource_deps=['views', 'handlers'])
 
 if BACKEND == 'hasura':
-    # Hasura, serving the API, after the schema it reads. Its actions call the handlers through Restate.
+    # Hasura, serving the API, after the schema it reads. Its trigger and its action call the handlers
+    # through Restate.
     docker_build('positions-app-api', 'backend/api', only=['metadata'])
     k8s_yaml('backend/api/api.yaml')
     k8s_resource('api', objects=['hasura:database', 'hasura-admin:secret'], resource_deps=['schema'])

@@ -20,27 +20,6 @@ actions:
     permissions:
       - role: anonymous
     comment: Answers a trade waiting for approval, through Restate
-  - name: request_trade
-    definition:
-      kind: synchronous
-      handler: '{{RESTATE_INGRESS_URL}}'
-      request_transform:
-        body:
-          action: transform
-          template: '{"object": {"id": {{$body.input.id}}, "instrument_id": {{$body.input.instrument_id}}, "quantity": {{$body.input.quantity}}, "price": {{$body.input.price}}}}'
-        method: POST
-        template_engine: Kriti
-        url: '{{$base_url}}/trades_mutations/insert_trades_one'
-        version: 2
-      response_transform:
-        body:
-          action: transform
-          template: "true"
-        template_engine: Kriti
-        version: 2
-    permissions:
-      - role: anonymous
-    comment: Asks for a trade at the price given, under the client's id, which the handlers check and book through Restate. The same id sent again books nothing more.
 custom_types:
   enums:
     - name: trade_answer
