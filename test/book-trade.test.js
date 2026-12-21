@@ -66,6 +66,9 @@ let instruments; // each symbol's instrument id
 let large; // GOOG shares worth just enough to need approval
 
 before(async () => {
+  // Restate's operator marks the handlers Ready once Restate sends them new calls, which from empty can
+  // be after their pod is ready
+  kubectl('--namespace', CLUSTER, 'wait', 'restatedeployment/handlers', '--for=condition=Ready', '--timeout=60s');
   ({ rows: approvalWaits } = await record.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
   await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
   approvalWait = TEST_APPROVAL_WAIT;
