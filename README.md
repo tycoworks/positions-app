@@ -39,7 +39,7 @@ npm install
 npm test
 ```
 
-They take about 100 s, and kill the handlers and Restate along the way.
+They take about 3 minutes, and kill the handlers and Restate along the way.
 
 ## Versions
 
