@@ -19,6 +19,18 @@ spec:
       containers:
         - name: materialized
           image: materialize/materialized:v26.49.0
+          # The system's settings. Any of these flags replaces all the image's own defaults, so the first
+          # six restate them, as its entrypoint sets them. Then real-time recency lets the handlers read
+          # their own writes, and a tick shorter than the default shows each change sooner.
+          args:
+            - '--system-parameter-default=allowed_cluster_replica_sizes="25cc","50cc","100cc","200cc","300cc","400cc","600cc","800cc","1200cc","1600cc","3200cc"'
+            - --system-parameter-default=enable_rbac_checks=false
+            - --system-parameter-default=enable_statement_lifecycle_logging=false
+            - --system-parameter-default=statement_logging_default_sample_rate=0
+            - --system-parameter-default=statement_logging_max_sample_rate=0
+            - --system-parameter-default=memory_limiter_interval=0
+            - --system-parameter-default=allow_real_time_recency=true
+            - --system-parameter-default=default_timestamp_interval=250ms
           ports:
             - name: sql
               containerPort: 6875

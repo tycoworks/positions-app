@@ -30,14 +30,11 @@ local_resource(
     resource_deps=['restate'],
 )
 
-# The schema, loaded again whenever either file changes
-local_resource(
-    'schema',
-    cmd='environment/schema.sh',
-    env=names,
-    deps=['environment/schema.sh', 'environment/postgres.sql', 'environment/materialize.sql'],
-    resource_deps=['postgres', 'materialize'],
-)
+# The schema, loaded by a Job. A change to one of its files makes a new image, so Tilt replaces the Job,
+# and the demo's data starts again.
+docker_build('positions-app-schema', 'environment/schema', only=['load.sh', 'postgres.sql', 'materialize.sql'])
+k8s_yaml('environment/schema/schema.yaml')
+k8s_resource('schema', resource_deps=['postgres', 'materialize'])
 
 # The simulated price feed
 docker_build('positions-app-simulator', 'environment/simulator', only=['data.sh'])

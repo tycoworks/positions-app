@@ -1,0 +1,27 @@
+# The demo's schema (load.sh). If it fails, Kubernetes runs it again, waiting longer each time.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: schema
+  namespace: positions-app
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: schema
+          image: positions-app-schema
+          envFrom:
+            - prefix: CONNECTION_MATERIALIZE_
+              configMapRef:
+                name: materialize
+          env:
+            - {name: CONNECTION_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
+            - {name: CONNECTION_POSTGRES_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
+            - {name: CONNECTION_POSTGRES_DATABASE, valueFrom: {secretKeyRef: {name: postgres-app, key: dbname}}}
+            - {name: CONNECTION_POSTGRES_USERNAME, valueFrom: {secretKeyRef: {name: postgres-app, key: username}}}
+            - {name: CONNECTION_POSTGRES_LOGIN_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-app, key: password}}}
+            # The login Materialize reads Postgres with
+            - {name: SOURCE_POSTGRES_HOST, valueFrom: {secretKeyRef: {name: postgres-superuser, key: host}}}
+            - {name: SOURCE_POSTGRES_USERNAME, valueFrom: {secretKeyRef: {name: postgres-superuser, key: username}}}
+            - {name: SOURCE_POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-superuser, key: password}}}
