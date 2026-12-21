@@ -9,7 +9,7 @@ import { views } from "./database.ts";
 import { insertTrade, updateTrade } from "./trades.ts";
 
 // The gate's answer, with the approval wait in seconds
-export type Checked = { status: TradeStatus; approvalWait: number };
+export type Checked = { status: TradeStatus.Booked | TradeStatus.Pending | TradeStatus.Rejected; approvalWait: number };
 
 export const limits = restate.object({
   name: "limits",
@@ -17,9 +17,9 @@ export const limits = restate.object({
   handlers: {
     // Decides a trade of this quantity. If the check fails or is cancelled, it rejects the trade before
     // the next check runs.
-    check: async (ctx: restate.ObjectContext, trade: { id: string; quantity: number }): Promise<Checked> => {
+    check: async (ctx: restate.ObjectContext, trade: { id: string; quantity: number; price: number }): Promise<Checked> => {
       try {
-        const written = await ctx.run("write the request", () => insertTrade(trade.id, Number(ctx.key), trade.quantity));
+        const written = await ctx.run("write the request", () => insertTrade(trade.id, Number(ctx.key), trade.quantity, trade.price));
         if (!written) throw new restate.TerminalError(`instrument ${ctx.key} can't be traded`);
         // An id used before already has its outcome
         if (written !== TradeStatus.Requested) throw new restate.TerminalError(`trade ${trade.id} is already ${written}`);

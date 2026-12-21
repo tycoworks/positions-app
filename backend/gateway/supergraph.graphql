@@ -306,6 +306,7 @@ type Subscription @join__type(graph: VIEWS)  {
 }
 
 enum trade_status @join__type(graph: TRADES_MUTATIONS)  @join__type(graph: VIEWS)  {
+  Submitted @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
   Requested @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
   Pending @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
   Booked @join__enumValue(graph: TRADES_MUTATIONS)  @join__enumValue(graph: VIEWS) 
@@ -369,6 +370,7 @@ input trades_insert_input @source(name: "trades_insert_input_Input", subgraph: "
   id: String!
   instrument_id: Int!
   quantity: Int!
+  price: Float!
 }
 
 input bigint_comparison_exp @join__type(graph: VIEWS)  {

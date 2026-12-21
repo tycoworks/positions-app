@@ -1,0 +1,79 @@
+# Hasura, serving the app's GraphQL API on localhost's port 4000, with its own database for its metadata.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: hasura
+  namespace: positions-app
+spec:
+  name: hasura
+  owner: app
+  cluster:
+    name: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: positions-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: hasura
+          image: positions-app-api
+          env:
+            - {name: RECORD_DATABASE_URL, valueFrom: {secretKeyRef: {name: postgres-app, key: uri}}}
+            - {name: LOGIN_HOST, valueFrom: {secretKeyRef: {name: postgres-app, key: host}}}
+            - {name: LOGIN_PORT, valueFrom: {secretKeyRef: {name: postgres-app, key: port}}}
+            - {name: LOGIN_USERNAME, valueFrom: {secretKeyRef: {name: postgres-app, key: username}}}
+            - {name: LOGIN_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-app, key: password}}}
+            - name: HASURA_GRAPHQL_METADATA_DATABASE_URL
+              value: postgres://$(LOGIN_USERNAME):$(LOGIN_PASSWORD)@$(LOGIN_HOST):$(LOGIN_PORT)/hasura
+            # Where the trigger's and the action's handler, Restate, takes calls
+            - {name: RESTATE_INGRESS_URL, value: "http://restate.restate:8080"}
+            - {name: HASURA_GRAPHQL_ENABLE_CONSOLE, value: "true"}
+            # The console and the metadata tools send the admin secret. Every other request is anonymous,
+            # a role that may read, ask for a trade by inserting it, and call the action that answers one.
+            - {name: HASURA_GRAPHQL_ADMIN_SECRET, valueFrom: {secretKeyRef: {name: hasura-admin, key: secret}}}
+            - {name: HASURA_GRAPHQL_UNAUTHORIZED_ROLE, value: anonymous}
+            # If the metadata names a table or view the database doesn't have yet, Hasura exits at start,
+            # and Kubernetes starts it again
+            - {name: HASURA_GRAPHQL_DISALLOW_INCONSISTENT_METADATA, value: "true"}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: positions-app
+spec:
+  type: NodePort
+  selector:
+    app: api
+  ports:
+    - port: 8080
+      targetPort: http
+      nodePort: 30080
+---
+# Hasura's admin secret. A firm would keep it in its secret store, not in the repo: a demo shortcut.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hasura-admin
+  namespace: positions-app
+stringData:
+  secret: positions-app-admin

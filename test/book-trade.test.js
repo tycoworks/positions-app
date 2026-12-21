@@ -1,5 +1,6 @@
 // Checks that a trade is booked once, whatever dies on the way. They run against the stack tilt up
-// started on Kind, trade GOOG and MSFT, and leave each position where they found it:
+// started on Kind, through whichever backend it named, trade GOOG and MSFT, and leave each position
+// where they found it:
 //
 //   cd test && npm install && npm test
 //
@@ -12,7 +13,6 @@ import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 
-const GATEWAY = 'http://localhost:4000/graphql';
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
 const CLUSTER = 'positions-app'; // the Kind cluster, and the namespace the app runs in
@@ -20,34 +20,61 @@ const HANDLERS_PODS = 'app=handlers';
 const RESTATE_PODS = 'app.kubernetes.io/name=restate';
 const NO_INSTRUMENT = 999_999; // an id no instrument has
 
-// The trades table's mutations, as the page sends them through the gateway
-const INSERT_TRADE = `
-  mutation InsertTrade($object: trades_insert_input!) {
-    insert_trades_one(input: { object: $object })
-  }
-`;
-const UPDATE_TRADE = `
-  mutation UpdateTrade($id: String!, $status: trade_status!) {
-    update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
-  }
-`;
+// The backend tilt up named, and its API, with the mutations the page sends it
+const BACKEND = kubectl('--namespace', CLUSTER, 'get', 'configmap', 'backend', '-o', 'jsonpath={.data.NAME}');
+const API = {
+  // The gateway, with the trades table's mutations
+  tycoworks: {
+    url: 'http://localhost:4000/graphql',
+    request: `
+      mutation InsertTrade($object: trades_insert_input!) {
+        insert_trades_one(input: { object: $object })
+      }
+    `,
+    requestVariables: (trade) => ({ object: trade }),
+    answer: `
+      mutation UpdateTrade($id: String!, $status: trade_status!) {
+        update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
+      }
+    `,
+  },
+  // Hasura, with its own insert into the trades table, and an action for the answer
+  hasura: {
+    url: 'http://localhost:4000/v1/graphql',
+    request: `
+      mutation InsertTrade($object: trades_insert_input!) {
+        insert_trades_one(object: $object, on_conflict: { constraint: trades_pkey, update_columns: [] }) {
+          id
+        }
+      }
+    `,
+    requestVariables: (trade) => ({ object: trade }),
+    answer: `
+      mutation AnswerRequest($id: String!, $status: trade_answer!) {
+        answer_request(id: $id, status: $status)
+      }
+    `,
+  },
+}[BACKEND];
 // The limits each instrument has in environment/schema/postgres.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
 
-// A request's row, as a check writes it
-const INSERT_REQUEST = "INSERT INTO trades (id, instrument_id, quantity, price, executed_at, status) VALUES ($1, $2, $3, $4, now()::timestamp, 'Requested')";
+// A trade's row, as a request writes it, Submitted, or as its check leaves it, Requested
+const INSERT_TRADE = 'INSERT INTO trades (id, instrument_id, quantity, price, executed_at, status) VALUES ($1, $2, $3, $4, now()::timestamp, $5)';
 const CHECK_SECONDS = 4; // what one check may take, as each of its two reads waits about a second for Materialize
 const HOLD_SECONDS = 2 * CHECK_SECONDS; // long enough for a check that isn't held to finish
 const TEST_APPROVAL_WAIT = 45; // seconds: long enough to answer a trade once Restate is back in its Service after a restart
 
 // The tests read and change the trades and limit rules in the record, in Postgres, with the app's
-// login, and read the views in Materialize, on the ports tilt up forwards to the Mac. They read the
-// views as the function does, with real-time recency, so each read waits for every change to the
-// record before it.
-const database = new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' });
+// login, on the ports tilt up forwards to localhost. They read the views where the handlers do: in
+// Materialize for tycoworks, with real-time recency, so each read waits for every change to the record
+// before it, and in Postgres beside the record for hasura.
 const login = secret('postgres-app');
 const record = new pg.Pool({ host: 'localhost', port: 5432, user: login.username, password: login.password, database: login.dbname });
+const database = BACKEND === 'tycoworks'
+  ? new pg.Pool({ host: 'localhost', port: 6875, user: 'materialize', database: 'materialize', options: '-c real_time_recency=true' })
+  : record;
 const requests = []; // every request the tests make
 let approvalWait; // seconds, as the tests set it
 let approvalWaits; // each instrument's approval wait before the tests, to put back
@@ -73,8 +100,7 @@ after(async () => {
   for (const { instrument_id, approval_wait_seconds } of approvalWaits ?? []) {
     await record.query('UPDATE limit_rules SET approval_wait_seconds = $1 WHERE instrument_id = $2', [approval_wait_seconds, instrument_id]);
   }
-  await database.end();
-  await record.end();
+  for (const pool of new Set([database, record])) await pool.end();
 });
 
 test('a change to the record is in the next read of the views', async () => {
@@ -104,22 +130,23 @@ test('a request under an id Restate has forgotten is turned away, and the next r
   const id = await request('GOOG', 10);
   await becomes(id, 'Booked');
   // Starts the machine again, as the insert does once Restate no longer keeps the id as its idempotency key
-  await call(`trades/${id}/create`, { instrumentId: instruments.GOOG, quantity: 10 });
+  await call(`trades/${id}/create`, { instrumentId: instruments.GOOG, quantity: 10, price: await lastPrice('GOOG') });
   await until(async () => (await state(id)) === 'Invalid', 15, 'the request under a used id was not turned away');
   assert.deepEqual(await statuses(id), ['Booked']);
   await becomes(await request('GOOG', -10), 'Booked'); // not held up by it
   assert.equal((await position('GOOG')).net, net);
 });
 
-test("a request that can't be a trade is turned away, and nothing is written", async () => {
+test("a request that can't be a trade is turned away, and books nothing", async () => {
   const id = randomUUID();
-  await insert(id, NO_INSTRUMENT, 10);
+  await insert(id, NO_INSTRUMENT, 10, 100);
   await until(async () => (await state(id)) === 'Invalid', 15);
-  assert.deepEqual(await statuses(id), []);
+  // The request's row is written before it's checked, so it stays, rejected
+  assert.deepEqual(await statuses(id), ['Rejected']);
 
-  // A quantity that isn't a whole number is turned away at the gateway, by the mutation's types
-  const errors = await graphql(INSERT_TRADE, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5 } });
-  assert.equal(errors.length, 1, 'the gateway took a quantity that is not a whole number');
+  // A quantity that isn't a whole number is turned away by the API, by the mutation's types
+  const errors = await graphql(API.request, API.requestVariables({ id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') }));
+  assert.equal(errors.length, 1, 'the API took a quantity that is not a whole number');
 });
 
 test('a trade that would pass the limit is rejected', async () => {
@@ -139,8 +166,9 @@ test('trades sent at once book only the ones that fit', async () => {
   const ids = await Promise.all(Array.from({ length: fit + 2 }, () => request('MSFT', quantity)));
 
   const counts = () => sql(record, 'SELECT status, count(*)::int AS trades FROM trades WHERE id = ANY($1::text[]) GROUP BY status', [ids]);
-  // A request has a row from the start of its check, as Requested, so wait until all are decided
-  await until(async () => (await counts()).reduce((sum, row) => sum + (row.status === 'Requested' ? 0 : row.trades), 0) === ids.length, ids.length * CHECK_SECONDS);
+  // A request can have a row before it's decided, Submitted or Requested, so wait until all are decided
+  const undecided = ['Submitted', 'Requested'];
+  await until(async () => (await counts()).reduce((sum, row) => sum + (undecided.includes(row.status) ? 0 : row.trades), 0) === ids.length, ids.length * CHECK_SECONDS);
   assert.deepEqual(Object.fromEntries((await counts()).map((row) => [row.status, row.trades])), { Booked: fit, Rejected: 2 });
 
   for (let i = 0; i < fit; i++) await becomes(await request('MSFT', -quantity), 'Booked'); // put it back
@@ -158,8 +186,9 @@ test('a large trade is pending until approved, and counts towards the limit mean
   const other = await request('GOOG', shares(POSITION_LIMIT - value - (large * price) / 2, price));
   await becomes(other, 'Rejected');
 
-  // A status that no answer sets is turned away, by the machine, which has no event for it
-  assert.equal((await graphql(UPDATE_TRADE, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
+  // A status that no answer sets is turned away, by the machine, which has no event for it, or by the
+  // API's types
+  assert.equal((await graphql(API.answer, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
   await becomes(id, 'Pending');
 
   await answer(id, 'Booked');
@@ -204,9 +233,9 @@ test('with Restate killed while a trade is pending, approving it books it once',
   await becomes(id, 'Pending');
   const { uid } = pod('restate', RESTATE_PODS);
   kill('restate', RESTATE_PODS);
-  // Back once a new pod is ready, so its Service sends to it, as the gateway's calls go
+  // Back once a new pod is ready, so its Service sends to it, as the API's calls go
   await until(async () => pod('restate', RESTATE_PODS).uid !== uid && pod('restate', RESTATE_PODS).ready, 60, 'Restate never came back');
-  // and on the Mac's port, once the port-forward has found the new pod
+  // and on localhost's port, once the port-forward has found the new pod
   await until(async () => (await fetch(`${RESTATE}/restate/health`).catch(() => ({}))).ok, 30);
   await answer(id, 'Booked');
   await becomes(id, 'Booked', 30);
@@ -222,7 +251,7 @@ test('a request whose row a crash left behind is checked once, and leaves one tr
   // A check that dies straight after its INSERT commits leaves the row, and Restate runs the step again
   const { net, price } = await position('GOOG');
   const id = randomUUID();
-  await record.query(INSERT_REQUEST, [id, instruments.GOOG, 10, price]);
+  await record.query(INSERT_TRADE, [id, instruments.GOOG, 10, price, 'Requested']);
   await becomes(await request('GOOG', 10, id), 'Booked');
   assert.equal((await position('GOOG')).net, net + 10, 'the trade is in the position once');
   await becomes(await request('GOOG', -10), 'Booked'); // put it back
@@ -283,33 +312,40 @@ for (const { name, at, quantity, stop, todo } of [
   });
 }
 
-test('every request left exactly one trade, and none is still requested or pending', async () => {
+test('every request left exactly one trade, and none is still waiting', async () => {
   const trades = await sql(record, 'SELECT id, count(*)::int AS rows, max(status) AS status FROM trades WHERE id = ANY($1::text[]) GROUP BY id', [requests]);
   assert.equal(trades.length, requests.length, 'a request left no trade');
-  assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || trade.status === 'Pending' || trade.status === 'Requested'), []);
+  assert.deepEqual(trades.filter((trade) => trade.rows !== 1 || ['Submitted', 'Requested', 'Pending'].includes(trade.status)), []);
 });
 
-// Asks for a trade, under a new id or the one given, and gives the id back
+// Asks for a trade at its instrument's last price, as the page does, under a new id or the one given,
+// and gives the id back
 async function request(symbol, quantity, id = randomUUID()) {
-  await insert(id, instruments[symbol], quantity);
+  await insert(id, instruments[symbol], quantity, await lastPrice(symbol));
   if (!requests.includes(id)) requests.push(id);
   return id;
 }
 
-// Inserts a trade, through the gateway
-async function insert(id, instrument_id, quantity) {
-  assert.deepEqual(await graphql(INSERT_TRADE, { object: { id, instrument_id, quantity } }), []);
+// Asks for a trade, through the API
+async function insert(id, instrument_id, quantity, price) {
+  assert.deepEqual(await graphql(API.request, API.requestVariables({ id, instrument_id, quantity, price })), []);
 }
 
-// Answers a trade that is waiting for approval, through the gateway, by setting its status: Booked or
+// An instrument's last price, from the views in Postgres, which both backends have
+async function lastPrice(symbol) {
+  const [row] = await sql(record, 'SELECT latest_price FROM positions WHERE symbol = $1', [symbol]);
+  return Number(row.latest_price);
+}
+
+// Answers a trade that is waiting for approval, through the API, by setting its status: Booked or
 // Rejected
 async function answer(id, status) {
-  assert.deepEqual(await graphql(UPDATE_TRADE, { id, status }), []);
+  assert.deepEqual(await graphql(API.answer, { id, status }), []);
 }
 
-// Sends a GraphQL operation to the gateway, and gives its errors' messages
+// Sends a GraphQL operation to the API, and gives its errors' messages
 async function graphql(query, variables) {
-  const response = await fetch(GATEWAY, {
+  const response = await fetch(API.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ query, variables }),
@@ -318,9 +354,18 @@ async function graphql(query, variables) {
   return errors.map((error) => error.message);
 }
 
-// The state of a trade's machine, as Restate holds it
+// The state of a trade's machine, as Restate holds it. Through Hasura, a trade has none until the
+// trigger on its insert has run.
 async function state(id) {
-  return (await call(`trades/${id}/snapshot`, {})).value;
+  const response = await fetch(`${RESTATE}/restate/call/trades/${id}/snapshot`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  if (response.status === 404) return undefined;
+  const text = await response.text();
+  assert.ok(response.ok, `Restate answered ${response.status}: ${text}`);
+  return JSON.parse(text).value;
 }
 
 // Calls one of the function's handlers through Restate, and gives its reply
@@ -382,29 +427,27 @@ async function sql(pool, text, values) {
   return (await pool.query(text, values)).rows;
 }
 
-// Sends a request, and holds its check at one of its writes for HOLD_SECONDS, running the body as the
-// hold starts. The hold is a lock in the record, which the check's own statement waits on:
-// - at 'request', the test writes a row under the same id and leaves its transaction open, so the
-//   check's INSERT waits to see whether that row commits. It's rolled back, so the check's row goes in.
-// - at 'outcome', the test locks the request's row as soon as the check writes it, so the check's
-//   UPDATE waits.
-// Gives the request's id.
+// Sends a request, and holds its check at one of its UPDATEs for HOLD_SECONDS, running the body as
+// the hold starts. The test writes the request's row first and locks it, so the check's UPDATE waits:
+// - at 'request', the row is Submitted, as a request leaves it, and the check's UPDATE to Requested
+//   waits.
+// - at 'outcome', the row is Requested, as a check leaves it when it runs again after a crash, so that
+//   UPDATE has nothing to do, and the outcome's UPDATE waits.
+// The request the test then sends writes nothing more. Through Hasura, the trigger on the test's own
+// INSERT starts the check, so the test also holds the check at its first read, of the limits, until
+// the row is locked. Gives the request's id.
 async function held(symbol, quantity, at, body) {
   const id = randomUUID();
   const client = await record.connect();
   try {
     await client.query('BEGIN');
-    if (at === 'request') {
-      await client.query(INSERT_REQUEST, [id, instruments[symbol], quantity, 0]);
-      await request(symbol, quantity, id);
-      await waiting('insert into "trades"');
-    } else {
-      await request(symbol, quantity, id);
-      let row;
-      await until(async () => ([row] = (await client.query('SELECT status FROM trades WHERE id = $1 FOR UPDATE', [id])).rows, row), 15, `request ${id} was never written`, 20);
-      assert.equal(row.status, 'Requested', 'the check wrote its outcome before the test held its row');
-      await waiting('update "trades"');
-    }
+    await gated(async () => {
+      const status = at === 'request' ? 'Submitted' : 'Requested';
+      await record.query(INSERT_TRADE, [id, instruments[symbol], quantity, await lastPrice(symbol), status]);
+      await client.query('SELECT 1 FROM trades WHERE id = $1 FOR UPDATE', [id]);
+    });
+    await request(symbol, quantity, id);
+    await waiting('update "trades"');
     const ends = Date.now() + HOLD_SECONDS * 1000;
     await body();
     await sleep(Math.max(0, ends - Date.now()));
@@ -413,6 +456,20 @@ async function held(symbol, quantity, at, body) {
     client.release();
   }
   return id;
+}
+
+// Runs the body with the limit rules locked, so a check that starts meanwhile waits at its first read,
+// of the limits, until the body is done
+async function gated(body) {
+  const gate = await record.connect();
+  try {
+    await gate.query('BEGIN');
+    await gate.query('LOCK TABLE limit_rules IN ACCESS EXCLUSIVE MODE');
+    await body();
+  } finally {
+    await gate.query('COMMIT');
+    gate.release();
+  }
 }
 
 // Waits until a statement of the handlers' that starts with this text waits on a lock

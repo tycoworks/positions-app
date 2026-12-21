@@ -18,6 +18,7 @@ const INVALID = "Invalid";
 const Request = z.object({
   instrumentId: z.number().int(),
   quantity: z.number().int().refine((quantity) => quantity !== 0, "quantity can't be zero"),
+  price: z.number().positive(),
 });
 type Request = z.infer<typeof Request>;
 
@@ -27,7 +28,7 @@ type Context = Request & { id: string | null; approvalWait: number | null };
 
 // Asks the instrument's limits to decide the trade
 const check = fromHandler<Checked & { id: string }, Request>(async ({ input, ctx }) => {
-  const checked = await ctx.objectClient(limits, String(input.instrumentId)).check({ id: ctx.key, quantity: input.quantity });
+  const checked = await ctx.objectClient(limits, String(input.instrumentId)).check({ id: ctx.key, quantity: input.quantity, price: input.price });
   return { ...checked, id: ctx.key };
 });
 
@@ -68,7 +69,7 @@ const machine = setup({
     [TradeStatus.Requested]: {
       invoke: {
         src: "check",
-        input: ({ context }) => ({ instrumentId: context.instrumentId, quantity: context.quantity }),
+        input: ({ context }) => ({ instrumentId: context.instrumentId, quantity: context.quantity, price: context.price }),
         onDone: ({ output }) => ({
           target: output.status,
           context: { id: output.id, approvalWait: output.approvalWait },
@@ -100,7 +101,12 @@ export const trades = createMachineObject("trades", machine, { journalRetention:
 const InsertTradesOne = z
   .object({
     object: z
-      .object({ id: z.string(), instrument_id: z.number().int(), quantity: z.number().int() })
+      .object({
+        id: z.string(),
+        instrument_id: z.number().int(),
+        quantity: z.number().int().refine((quantity) => quantity !== 0, "quantity can't be zero"),
+        price: z.number().positive(),
+      })
       .meta({ title: "trades_insert_input" }),
   })
   .meta({ title: "insert_trades_one_input" });
@@ -114,14 +120,31 @@ const UpdateTradesByPk = z
 export const tradesMutations = restate.service({
   name: "trades_mutations",
   handlers: {
-    // Asks for a trade. Its id is the start's idempotency key, so the same request sent again books
+    // Asks for a trade. It writes the request's row first, Submitted, as Hasura's insert does, then
+    // starts the trade. Its id is the start's idempotency key, so the same request sent again books
     // nothing more. What happens next comes as the trade's status.
     insert_trades_one: restate.handlers.handler(
       { input: restate.serde.schema(InsertTradesOne) },
       async (ctx: restate.Context, { object }: z.infer<typeof InsertTradesOne>): Promise<void> => {
+        await ctx.run("write the request", async () => {
+          await record
+            .insert(tradesTable)
+            .values({
+              id: object.id,
+              instrumentId: object.instrument_id,
+              quantity: object.quantity,
+              price: object.price,
+              executedAt: sql`now()::timestamp`,
+              status: TradeStatus.Submitted,
+            })
+            .onConflictDoNothing();
+        });
         await ctx
           .objectClient(trades, object.id)
-          .create({ instrumentId: object.instrument_id, quantity: object.quantity }, restate.rpc.opts({ idempotencyKey: object.id }));
+          .create(
+            { instrumentId: object.instrument_id, quantity: object.quantity, price: object.price },
+            restate.rpc.opts({ idempotencyKey: object.id }),
+          );
       },
     ),
 
@@ -137,8 +160,8 @@ export const tradesMutations = restate.service({
   },
 });
 
-// The trades table, in the record, and the limits view that gives an instrument its latest price. In a
-// firm, these writes would go to whatever owns its trades.
+// The trades table, in the record, and the limits view, which has a row for each instrument that can be
+// traded. In a firm, these writes would go to whatever owns its trades.
 const tradeStatus = pgEnum("trade_status", TradeStatus);
 const tradesTable = pgTable("trades", {
   id: text("id").primaryKey(),
@@ -150,16 +173,14 @@ const tradesTable = pgTable("trades", {
 });
 const limitsView = pgMaterializedView("limits", {
   instrumentId: integer("instrument_id").notNull(),
-  latestPrice: numeric("latest_price", { mode: "number" }).notNull(),
 }).existing();
 
-// Writes a trade as a new row, Requested, at the instrument's latest price, and gives the status its
-// row has. A trade that is already written is left as it is, so this is safe to repeat.
-export async function insertTrade(id: string, instrumentId: number, quantity: number): Promise<TradeStatus | undefined> {
-  const [instrument] = await views
-    .select({ price: limitsView.latestPrice })
-    .from(limitsView)
-    .where(eq(limitsView.instrumentId, instrumentId));
+// Writes a trade as a new row, Requested, at the price it was booked at, and gives the status its row
+// has. A row the client wrote first, Submitted, moves to Requested instead. A trade for an instrument
+// with no limits isn't written. A trade that is already written is otherwise left as it is, so this is
+// safe to repeat.
+export async function insertTrade(id: string, instrumentId: number, quantity: number, price: number): Promise<TradeStatus | undefined> {
+  const [instrument] = await views.select().from(limitsView).where(eq(limitsView.instrumentId, instrumentId));
   if (!instrument) return undefined;
   await record
     .insert(tradesTable)
@@ -167,11 +188,15 @@ export async function insertTrade(id: string, instrumentId: number, quantity: nu
       id,
       instrumentId,
       quantity,
-      price: instrument.price,
+      price,
       executedAt: sql`now()::timestamp`,
       status: TradeStatus.Requested,
     })
     .onConflictDoNothing();
+  await record
+    .update(tradesTable)
+    .set({ status: TradeStatus.Requested })
+    .where(and(eq(tradesTable.id, id), eq(tradesTable.status, TradeStatus.Submitted)));
   const [row] = await record.select({ status: tradesTable.status }).from(tradesTable).where(eq(tradesTable.id, id));
   return row.status;
 }
@@ -182,5 +207,5 @@ export async function updateTrade(id: string, status: TradeStatus): Promise<void
   await record
     .update(tradesTable)
     .set(status === TradeStatus.Booked ? { status, executedAt: sql`now()::timestamp` } : { status })
-    .where(and(eq(tradesTable.id, id), inArray(tradesTable.status, [TradeStatus.Requested, TradeStatus.Pending])));
+    .where(and(eq(tradesTable.id, id), inArray(tradesTable.status, [TradeStatus.Submitted, TradeStatus.Requested, TradeStatus.Pending])));
 }

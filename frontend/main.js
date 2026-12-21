@@ -1,6 +1,6 @@
 import { createGrid, ModuleRegistry, AllCommunityModule, themeAlpine } from 'ag-grid-community';
 import { TradeStatus } from '../backend/enums.ts';
-import { Operation, gql, subscribe } from './graphql.js';
+import { BACKEND, Backend, Operation, gql, subscribe } from './graphql.js';
 import { requestTrade, answerRequest } from './requests.js';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -48,6 +48,7 @@ let selectedPosition = null;
 // The ticket's controls
 const symbolSelect = document.querySelector('#ticket-symbol');
 const quantityInput = document.querySelector('#ticket-quantity');
+const priceInput = document.querySelector('#ticket-price');
 const buyButton = document.querySelector('#ticket-buy');
 const sellButton = document.querySelector('#ticket-sell');
 const ticketStatus = document.querySelector('#ticket-status');
@@ -58,38 +59,72 @@ let ticketId = crypto.randomUUID();
 
 buyButton.addEventListener('click', () => sendRequest(1));
 sellButton.addEventListener('click', () => sendRequest(-1));
+symbolSelect.addEventListener('change', fillPrice);
 
-// One subscription for the whole page
-const POSITIONS_SUBSCRIPTION = gql`
-  subscription Positions($booked: trade_status!, $requested: trade_status!) {
-    positions {
-      operation
-      key
-      data {
-        instrument_id symbol latest_price net_position market_value avg_cost_basis theoretical_pnl
-        limits { position_limit utilisation pending_buys pending_sells available_to_buy available_to_sell }
-      }
-      trades(where: { status: { _eq: $booked } }) {
+// One subscription for the whole page, in each backend's form
+const POSITIONS_SUBSCRIPTIONS = {
+  // tycostream's. Each message is one timestamp's updates, the first the snapshot. Each update carries
+  // an operation, the row's key, and the row's data: the whole row for an INSERT and for an UPDATE of a
+  // row that changed, and null for a DELETE and for an UPDATE where only a list changed. A list's
+  // updates come beside the data, in their parent's update.
+  [Backend.Tycoworks]: gql`
+    subscription Positions($booked: trade_status!, $requested: trade_status!) {
+      positions {
         operation
         key
-        data { id instrument_id executed_at quantity price }
-      }
-      requests(where: { status: { _neq: $requested } }) {
-        operation
-        key
-        data { id instrument_id executed_at quantity price status }
+        data {
+          instrument_id symbol latest_price net_position market_value avg_cost_basis theoretical_pnl
+          limits { position_limit utilisation pending_buys pending_sells available_to_buy available_to_sell }
+        }
+        trades(where: { status: { _eq: $booked } }) {
+          operation
+          key
+          data { id instrument_id executed_at quantity price }
+        }
+        requests(where: { status: { _neq: $requested } }) {
+          operation
+          key
+          data { id instrument_id executed_at quantity price status }
+        }
       }
     }
-  }
-`;
+  `,
+  // Hasura's. Each message is the whole result, sent when it changes. A request's status is a string,
+  // since requests is a view, which can't reference the statuses.
+  [Backend.Hasura]: gql`
+    subscription Positions($booked: trade_status_enum!, $requested: String!) {
+      positions {
+        instrument_id symbol latest_price net_position market_value avg_cost_basis theoretical_pnl
+        limits { position_limit utilisation pending_buys pending_sells available_to_buy available_to_sell }
+        trades(where: { status: { _eq: $booked } }) { id instrument_id executed_at quantity price }
+        requests(where: { status: { _neq: $requested } }) { id instrument_id executed_at quantity price status }
+      }
+    }
+  `,
+};
 
-subscribe(POSITIONS, POSITIONS_SUBSCRIPTION, { booked: TradeStatus.Booked, requested: TradeStatus.Requested }, (updates, snapshot) => {
-  // A connection starts with every row, so the grids drop the rows of the one before
-  if (snapshot) [positionsGridApi, tradesGridApi, requestsGridApi].forEach((api) => api.setGridOption('rowData', []));
-  // All three grids change together, so they never show different timestamps
-  positionsGridApi.applyTransaction(toTransaction(updates, POSITION_KEY));
-  tradesGridApi.applyTransaction(toTransaction(updates.flatMap((update) => update[TRADES]), TRADE_KEY));
-  requestsGridApi.applyTransaction(toTransaction(updates.flatMap((update) => update[REQUESTS]), TRADE_KEY));
+// What each backend's message does to the grids. All three change together, so they never show
+// different moments.
+const SHOW_POSITIONS = {
+  [Backend.Tycoworks]: (data, snapshot) => {
+    const updates = data[POSITIONS];
+    // A connection starts with every row, so the grids drop the rows of the one before
+    if (snapshot) [positionsGridApi, tradesGridApi, requestsGridApi].forEach((api) => api.setGridOption('rowData', []));
+    positionsGridApi.applyTransaction(toTransaction(updates, POSITION_KEY));
+    tradesGridApi.applyTransaction(toTransaction(updates.flatMap((update) => update[TRADES]), TRADE_KEY));
+    requestsGridApi.applyTransaction(toTransaction(updates.flatMap((update) => update[REQUESTS]), TRADE_KEY));
+  },
+  // Each grid takes the whole result, and redraws only the rows whose key is new or whose data changed
+  [Backend.Hasura]: (data) => {
+    const positions = data[POSITIONS];
+    positionsGridApi.setGridOption('rowData', positions);
+    tradesGridApi.setGridOption('rowData', positions.flatMap((position) => position[TRADES]));
+    requestsGridApi.setGridOption('rowData', positions.flatMap((position) => position[REQUESTS]));
+  },
+};
+
+subscribe(POSITIONS_SUBSCRIPTIONS[BACKEND], { booked: TradeStatus.Booked, requested: TradeStatus.Requested }, (data, first) => {
+  SHOW_POSITIONS[BACKEND](data, first);
   offerSymbols();
 });
 
@@ -102,6 +137,7 @@ function selectPosition(position) {
   tradesGridApi.onFilterChanged();
   requestsGridApi.onFilterChanged();
   symbolSelect.value = position[POSITION_KEY];
+  fillPrice();
 }
 
 // Offers the positions' instruments in the ticket. The options are replaced only when the instruments
@@ -114,18 +150,27 @@ function offerSymbols() {
   const chosen = symbolSelect.value;
   symbolSelect.replaceChildren(...sorted.map(([id, symbol]) => new Option(symbol, id)));
   if (instruments.has(chosen)) symbolSelect.value = chosen;
+  if (!priceInput.value) fillPrice();
 }
 
+// Puts the chosen instrument's last price in the ticket, to book at or to change. It's filled when an
+// instrument is chosen, not as prices move, so a price typed in stays.
+function fillPrice() {
+  priceInput.value = positionsGridApi.getRowNode(symbolSelect.value).data.latest_price;
+}
+
+// Books a trade of the ticket's quantity, at its price
 async function sendRequest(sign) {
-  if (!symbolSelect.reportValidity() || !quantityInput.reportValidity()) return;
-  const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber };
+  if (![symbolSelect, quantityInput, priceInput].every((control) => control.reportValidity())) return;
+  const price = priceInput.valueAsNumber;
+  const request = { instrument_id: Number(symbolSelect.value), quantity: sign * quantityInput.valueAsNumber, price };
   const symbol = symbolSelect.selectedOptions[0].text;
   buyButton.disabled = sellButton.disabled = true;
   showStatus('Sending');
   try {
     await requestTrade(ticketId, request);
     ticketId = crypto.randomUUID();
-    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${symbol}`);
+    showStatus(`Sent: ${sign > 0 ? 'buy' : 'sell'} ${quantityInput.valueAsNumber.toLocaleString()} ${symbol} at ${price}`);
   } catch (error) {
     showStatus(error.message, true);
   } finally {

@@ -1,8 +1,8 @@
--- The record: positions-app's tables in Postgres, with some fake data. Loading it starts again from
--- nothing.
+-- The record: positions-app's tables in Postgres, with some fake data, and the views over them.
+-- Loading it starts again from nothing.
 
 DROP PUBLICATION IF EXISTS record;
-DROP TABLE IF EXISTS instruments, trades, trade_status, limit_rules, market_data;
+DROP TABLE IF EXISTS instruments, trades, trade_status, limit_rules, market_data CASCADE;
 
 CREATE TABLE instruments (
   id integer PRIMARY KEY,
@@ -15,16 +15,19 @@ CREATE TABLE trade_status (
   value text PRIMARY KEY
 );
 
-INSERT INTO trade_status VALUES ('Requested'), ('Pending'), ('Booked'), ('Rejected'), ('Expired');
+INSERT INTO trade_status VALUES ('Submitted'), ('Requested'), ('Pending'), ('Booked'), ('Rejected'), ('Expired');
 
 CREATE TABLE trades (
   id text PRIMARY KEY,
   instrument_id integer,
   quantity integer NOT NULL,  -- positive for a buy, negative for a sell
   price numeric NOT NULL,
-  executed_at timestamp NOT NULL,
+  executed_at timestamp NOT NULL DEFAULT now()::timestamp,  -- when it was requested, until it's booked
   status text NOT NULL REFERENCES trade_status
 );
+
+-- For the views, which add up and look up trades by instrument and status
+CREATE INDEX ON trades (instrument_id, status);
 
 -- The rules that limit trading in each instrument.
 CREATE TABLE limit_rules (
@@ -40,6 +43,9 @@ CREATE TABLE market_data (
   price numeric NOT NULL,
   timestamp bigint NOT NULL  -- epoch milliseconds
 );
+
+-- For finding each symbol's latest price
+CREATE INDEX ON market_data (symbol, timestamp);
 
 INSERT INTO instruments VALUES
   (1, 'AAPL', 'Apple Inc.'),
@@ -67,3 +73,5 @@ ALTER TABLE trade_status REPLICA IDENTITY FULL;
 ALTER TABLE limit_rules REPLICA IDENTITY FULL;
 ALTER TABLE market_data REPLICA IDENTITY FULL;
 CREATE PUBLICATION record FOR TABLE instruments, trades, trade_status, limit_rules, market_data;
+
+\ir views.sql

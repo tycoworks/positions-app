@@ -1,5 +1,6 @@
 enums:
   trade_status:
+    - Submitted
     - Requested
     - Pending
     - Booked
