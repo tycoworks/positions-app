@@ -56,6 +56,11 @@ docker_build('positions-app-simulator', 'environment/simulator', only=['data.sh'
 k8s_yaml('environment/simulator/simulator.yaml')
 k8s_resource('simulator', resource_deps=['schema'])
 
+# The page, on localhost's port 5173, told which backend it's on
+local_resource('page-packages', cmd='npm install', dir='frontend', deps=['frontend/package.json', 'frontend/package-lock.json'])
+local_resource('page', serve_cmd='npm run dev', serve_dir='frontend', serve_env={'VITE_BACKEND': BACKEND},
+               resource_deps=['page-packages'], links=['http://localhost:5173'])
+
 # The backend
 
 if BACKEND == 'tycoworks':
