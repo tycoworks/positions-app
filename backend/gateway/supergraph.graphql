@@ -341,20 +341,20 @@ enum order_by @join__type(graph: VIEWS)  {
 }
 
 input update_trades_by_pk_input @source(name: "update_trades_by_pk_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  _set: trades_set_input! @source(name: "_set", type: "trades_set_input_Input!", subgraph: "trades_mutations") 
   pk_columns: trades_pk_columns_input! @source(
     name: "pk_columns"
     type: "trades_pk_columns_input_Input!"
     subgraph: "trades_mutations"
   )
-  _set: trades_set_input! @source(name: "_set", type: "trades_set_input_Input!", subgraph: "trades_mutations") 
-}
-
-input trades_pk_columns_input @source(name: "trades_pk_columns_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
-  id: String!
 }
 
 input trades_set_input @source(name: "trades_set_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
   status: trade_status!
+}
+
+input trades_pk_columns_input @source(name: "trades_pk_columns_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
+  id: String!
 }
 
 input insert_trades_one_input @source(name: "insert_trades_one_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
@@ -368,8 +368,8 @@ input insert_trades_one_input @source(name: "insert_trades_one_input_Input", sub
 input trades_insert_input @source(name: "trades_insert_input_Input", subgraph: "trades_mutations")  @join__type(graph: TRADES_MUTATIONS)  {
   id: String!
   instrument_id: Int!
-  quantity: Int!
   price: Float!
+  quantity: Int!
 }
 
 input bigint_comparison_exp @join__type(graph: VIEWS)  {
