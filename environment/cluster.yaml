@@ -19,5 +19,5 @@ kindV1Alpha4Cluster:
   nodes:
     - role: control-plane
       extraPortMappings:
-        - containerPort: 30080   # the backend's node port
+        - containerPort: 30080   # the gateway's node port
           hostPort: 4000
