@@ -43,7 +43,7 @@ They take about 3 minutes, and kill the handlers and Restate along the way.
 
 - Postgres 19
 - Materialize v26.49
-- tycostream v0.6.1
+- tycostream v0.7.0
 - Restate v1.8.1
 - Hive Gateway v2.15.8
 - Kind v0.33.0, with Kubernetes v1.37.0
