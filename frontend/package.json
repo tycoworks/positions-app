@@ -11,8 +11,7 @@
     "@apollo/client": "4.3.7",
     "@graphql-yoga/apollo-link": "6.0.1",
     "ag-grid-community": "36.3.0",
-    "graphql": "16.15.0",
-    "graphql-ws": "6.5.0"
+    "graphql": "16.15.0"
   },
   "devDependencies": {
     "vite": "8.3.6"

@@ -12,14 +12,14 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
-It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, tilt, and Node.js. Then name the backend that serves the API, `tycoworks` or `hasura`:
+It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, tilt, and Node.js. Then:
 
 ```
 ctlptl apply -f environment/cluster.yaml
-tilt up -- --backend=tycoworks
+tilt up
 ```
 
-Open http://localhost:5173. The API is on port 4000, at http://localhost:4000/graphql for `tycoworks` and http://localhost:4000/v1/graphql for `hasura`, whose console is at http://localhost:4000/console, with the admin secret in `backend/api/api.yaml`. Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
+Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
 ## Testing it
 

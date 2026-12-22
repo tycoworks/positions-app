@@ -1,8 +1,0 @@
-table:
-  name: requests
-  schema: public
-select_permissions:
-  - role: anonymous
-    permission:
-      columns: '*'
-      filter: {}
