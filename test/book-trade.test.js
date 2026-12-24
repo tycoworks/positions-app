@@ -14,14 +14,15 @@ import pg from 'pg';
 
 const RESTATE = 'http://localhost:8080';
 const RESTATE_ADMIN = 'http://localhost:9070';
-const CLUSTER = 'positions-app'; // the Kind cluster, and the namespace the app runs in
+const CLUSTER = 'test-environment'; // the Kind cluster
+const NAMESPACE = 'positions-app'; // the namespace the app runs in
 const HANDLERS_PODS = 'app=handlers';
 const RESTATE_PODS = 'app.kubernetes.io/name=restate';
 const NO_INSTRUMENT = 999_999; // an id no instrument has
 
 // The trades table's mutations, as the page calls them through Restate
 const API = { request: 'trades_mutations/insert_trades_one', answer: 'trades_mutations/update_trades_by_pk' };
-// The limits each instrument has in environment/schema/postgres.sql
+// The limits each instrument has in test-environment's schema/postgres.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
 
@@ -47,7 +48,7 @@ let large; // GOOG shares worth just enough to need approval
 before(async () => {
   // Restate's operator marks the handlers Ready once Restate sends them new calls, which from empty can
   // be after their pod is ready
-  kubectl('--namespace', CLUSTER, 'wait', 'restatedeployment/handlers', '--for=condition=Ready', '--timeout=60s');
+  kubectl('--namespace', NAMESPACE, 'wait', 'restatedeployment/handlers', '--for=condition=Ready', '--timeout=60s');
   ({ rows: approvalWaits } = await record.query('SELECT instrument_id, approval_wait_seconds FROM limit_rules'));
   await record.query('UPDATE limit_rules SET approval_wait_seconds = $1', [TEST_APPROVAL_WAIT]);
   approvalWait = TEST_APPROVAL_WAIT;
@@ -415,7 +416,7 @@ async function waiting(statement) {
 
 // Kills the handlers' pods
 function killFunction() {
-  kill(CLUSTER, HANDLERS_PODS);
+  kill(NAMESPACE, HANDLERS_PODS);
 }
 
 // Deletes the pods with this label for immediate shutdown, and waits until they're gone, so a
@@ -433,7 +434,7 @@ function pod(namespace, selector) {
 
 // A Secret's values, in the app's namespace
 function secret(name) {
-  const data = JSON.parse(kubectl('--namespace', CLUSTER, 'get', 'secret', name, '-o', 'jsonpath={.data}'));
+  const data = JSON.parse(kubectl('--namespace', NAMESPACE, 'get', 'secret', name, '-o', 'jsonpath={.data}'));
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Buffer.from(value, 'base64').toString()]));
 }
 

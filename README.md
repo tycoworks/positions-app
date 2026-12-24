@@ -11,14 +11,13 @@ https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
 ## Running it
 
-It runs on a local [Kind](https://kind.sigs.k8s.io/) cluster, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kind, ctlptl, kubectl, helm, tilt, and Node.js. Then:
+It runs on [test-environment](https://github.com/tycoworks/test-environment), which must be running first, with [Tilt](https://tilt.dev/) rebuilding and redeploying changes. You need Docker, kubectl, tilt, and Node.js. Then:
 
 ```
-ctlptl apply -f environment/cluster.yaml
 tilt up
 ```
 
-Open http://localhost:5173. Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
+Open http://localhost:5173. Tilt's page is at http://localhost:10350. To remove the app, `tilt down`.
 
 ## Testing it
 
@@ -40,10 +39,5 @@ They take about 3 minutes, and kill the handlers and Restate along the way.
 
 ## Tested with
 
-- Postgres 19
-- Materialize v26.49
+- test-environment v0.2.0
 - tycostream v0.7.0
-- Restate v1.8.1
-- Kind v0.33.0, with Kubernetes v1.37.0
-- CloudNativePG 1.31.0
-- Restate operator 3.4.1
