@@ -1,0 +1,36 @@
+# The app's namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: positions-app
+---
+# The app's Postgres login, copied from the environment's namespace by External Secrets. The copy's
+# host is Postgres's Service by its full name, as the host in the environment's Secret only resolves
+# in the environment's namespace.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: postgres-app
+  namespace: positions-app
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: environment}
+  target:
+    name: postgres-app
+    template:
+      mergePolicy: Merge
+      data:
+        host: postgres-rw.environment.svc
+  dataFrom:
+    - extract: {key: postgres-app}
+---
+# How to connect to Materialize, in the environment's namespace
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: materialize
+  namespace: positions-app
+data:
+  HOST: materialize.environment.svc
+  PORT: "6875"
+  USERNAME: materialize
+  DATABASE: materialize
