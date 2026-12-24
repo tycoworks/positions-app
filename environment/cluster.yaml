@@ -16,8 +16,3 @@ name: kind-positions-app
 registry: ctlptl-registry
 kindV1Alpha4Cluster:
   name: positions-app
-  nodes:
-    - role: control-plane
-      extraPortMappings:
-        - containerPort: 30080   # the gateway's node port
-          hostPort: 4000
