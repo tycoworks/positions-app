@@ -19,7 +19,7 @@ k8s_yaml(['environment/namespace.yaml', 'environment/postgres.yaml', 'environmen
 k8s_kind('Cluster', api_version='postgresql.cnpg.io/v1', pod_readiness='wait')
 # Restate's pods are in a namespace of their own, where Tilt doesn't follow them
 k8s_kind('RestateCluster', api_version='restate.dev/v1', pod_readiness='ignore')
-# Each system on localhost, for the tests
+# Each system on localhost, for the page and the tests
 k8s_resource('postgres', resource_deps=['platform'], port_forwards=5432)
 k8s_resource('materialize', port_forwards=6875)
 k8s_resource('restate', resource_deps=['platform'])
@@ -57,12 +57,7 @@ k8s_kind('RestateDeployment', api_version='restate.dev/v1beta1',
          image_json_path='{.spec.template.spec.containers[*].image}', pod_readiness='wait')
 k8s_resource('handlers', resource_deps=['schema', 'restate'])
 
-# The views, served by tycostream, after the schema it reads
+# The views, served by tycostream on localhost's port 4000, after the schema it reads
 docker_build('positions-app-views', 'backend/views', only=['schema.yaml'])
 k8s_yaml('backend/views/views.yaml')
-k8s_resource('views', resource_deps=['schema'])
-
-# The gateway, after what it joins
-docker_build('positions-app-gateway', 'backend/gateway', only=['supergraph.graphql', 'gateway.config.ts'])
-k8s_yaml('backend/gateway/gateway.yaml')
-k8s_resource('gateway', resource_deps=['views', 'handlers'])
+k8s_resource('views', resource_deps=['schema'], port_forwards=4000)

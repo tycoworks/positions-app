@@ -19,20 +19,8 @@ const HANDLERS_PODS = 'app=handlers';
 const RESTATE_PODS = 'app.kubernetes.io/name=restate';
 const NO_INSTRUMENT = 999_999; // an id no instrument has
 
-// The gateway, with the trades table's mutations, as the page sends them
-const API = {
-  url: 'http://localhost:4000/graphql',
-  request: `
-    mutation InsertTrade($object: trades_insert_input!) {
-      insert_trades_one(input: { object: $object })
-    }
-  `,
-  answer: `
-    mutation UpdateTrade($id: String!, $status: trade_status!) {
-      update_trades_by_pk(input: { pk_columns: { id: $id }, _set: { status: $status } })
-    }
-  `,
-};
+// The trades table's mutations, as the page calls them through Restate
+const API = { request: 'trades_mutations/insert_trades_one', answer: 'trades_mutations/update_trades_by_pk' };
 // The limits each instrument has in environment/schema/postgres.sql
 const POSITION_LIMIT = 500_000;
 const APPROVAL_OVER = 100_000;
@@ -121,8 +109,8 @@ test("a request that can't be a trade is turned away, and books nothing", async 
   assert.deepEqual(await statuses(id), ['Rejected']);
 
   // A quantity that isn't a whole number is turned away by the API, by the mutation's types
-  const errors = await graphql(API.request, { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') } });
-  assert.equal(errors.length, 1, 'the API took a quantity that is not a whole number');
+  const input = { object: { id: randomUUID(), instrument_id: instruments.GOOG, quantity: 1.5, price: await lastPrice('GOOG') } };
+  assert.match(await refusal(API.request, input), /expected int/, 'the API took a quantity that is not a whole number');
 });
 
 test('a trade that would pass the limit is rejected', async () => {
@@ -162,9 +150,8 @@ test('a large trade is pending until approved, and counts towards the limit mean
   const other = await request('GOOG', shares(POSITION_LIMIT - value - (large * price) / 2, price));
   await becomes(other, 'Rejected');
 
-  // A status that no answer sets is turned away, by the machine, which has no event for it, or by the
-  // API's types
-  assert.equal((await graphql(API.answer, { id, status: 'Expired' })).length, 1, 'a client set a status no answer sets');
+  // A status that no answer sets is turned away by the machine, which has no event for it
+  assert.match(await refusal(API.answer, { pk_columns: { id }, _set: { status: 'Expired' } }), /Unknown event type "Expired"/, 'a client set a status no answer sets');
   await becomes(id, 'Pending');
 
   await answer(id, 'Booked');
@@ -209,7 +196,7 @@ test('with Restate killed while a trade is pending, approving it books it once',
   await becomes(id, 'Pending');
   const { uid } = pod('restate', RESTATE_PODS);
   kill('restate', RESTATE_PODS);
-  // Back once a new pod is ready, so its Service sends to it, as the API's calls go
+  // Back once a new pod is ready
   await until(async () => pod('restate', RESTATE_PODS).uid !== uid && pod('restate', RESTATE_PODS).ready, 60, 'Restate never came back');
   // and on localhost's port, once the port-forward has found the new pod
   await until(async () => (await fetch(`${RESTATE}/restate/health`).catch(() => ({}))).ok, 30);
@@ -304,7 +291,7 @@ async function request(symbol, quantity, id = randomUUID()) {
 
 // Asks for a trade, through the API
 async function insert(id, instrument_id, quantity, price) {
-  assert.deepEqual(await graphql(API.request, { object: { id, instrument_id, quantity, price } }), []);
+  await call(API.request, { object: { id, instrument_id, quantity, price } });
 }
 
 // An instrument's last price, from the views in Postgres
@@ -316,18 +303,18 @@ async function lastPrice(symbol) {
 // Answers a trade that is waiting for approval, through the API, by setting its status: Booked or
 // Rejected
 async function answer(id, status) {
-  assert.deepEqual(await graphql(API.answer, { id, status }), []);
+  await call(API.answer, { pk_columns: { id }, _set: { status } });
 }
 
-// Sends a GraphQL operation to the API, and gives its errors' messages
-async function graphql(query, variables) {
-  const response = await fetch(API.url, {
+// Restate's message when it turns a call to one of the function's handlers away, or nothing when it
+// takes it
+async function refusal(handler, body) {
+  const response = await fetch(`${RESTATE}/restate/call/${handler}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify(body),
   });
-  const { errors = [] } = await response.json();
-  return errors.map((error) => error.message);
+  return response.ok ? '' : (await response.json()).message;
 }
 
 // The state of a trade's machine, as Restate holds it

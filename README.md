@@ -6,7 +6,6 @@ A live positions and trades UI, for testing real-time infrastructure for trading
 - [Materialize](https://materialize.com/) computes positions, P&L, and limits.
 - [tycostream](https://github.com/tycoworks/tycostream) streams them to the browser as GraphQL subscriptions over server-sent events.
 - [Restate](https://restate.dev/) checks limits and books trades from the page as durable workflows.
-- [Hive Gateway](https://the-guild.dev/graphql/hive/docs/gateway) puts tycostream and Restate behind one GraphQL endpoint.
 
 https://github.com/user-attachments/assets/093317fb-0e24-4d90-895d-3b1bdb01cfeb
 
@@ -19,7 +18,7 @@ ctlptl apply -f environment/cluster.yaml
 tilt up
 ```
 
-Open http://localhost:5173. The gateway's GraphQL explorer is at http://localhost:4000/graphql, and Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
+Open http://localhost:5173. Tilt's page is at http://localhost:10350. To remove it all, `ctlptl delete -f environment/cluster.yaml`.
 
 ## Testing it
 
@@ -45,7 +44,6 @@ They take about 3 minutes, and kill the handlers and Restate along the way.
 - Materialize v26.49
 - tycostream v0.7.0
 - Restate v1.8.1
-- Hive Gateway v2.15.8
 - Kind v0.33.0, with Kubernetes v1.37.0
 - CloudNativePG 1.31.0
 - Restate operator 3.4.1
